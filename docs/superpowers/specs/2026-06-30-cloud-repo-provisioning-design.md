@@ -161,12 +161,22 @@ runners:
 - The token is read from `token_file` **at provision time** and passed into the
   sandbox via exec stdin only — never placed in the AgentHarness CR spec (which is
   stored in etcd and broadly readable).
-- The app layer resolves the selected workspace → repo and adds three fields to
-  `StartRequest`: `RepoURL`, `BaseBranch`, `SessionBranch`. `SessionBranch` is
-  `pico/<session-id>` — the session id sanitized to a valid git ref — and this
-  exact spelling is used everywhere below. The runner stays config-light: it
-  receives these on `StartRequest` rather than reaching into config, keeping
-  `Provision` testable.
+- **Workspaces are store-backed, not config-backed, in this codebase.** A
+  workspace is a row in the SQLite `workspaces` table, and the session-start flow
+  selects a workspace by id (`GetSelectableWorkspace`). A cloud workspace has no
+  local path to discover, so it must exist in the store to be selectable. The
+  reconciliation: add `repo_url` and `default_branch` columns to the `workspaces`
+  table (via the existing `ensureColumn` migration pattern), and a startup sync
+  upserts each `runners.kubernetes.workspaces` config entry into the store with
+  those fields (idempotent, keyed by name). Config is the *declaration source*;
+  the store is the *runtime source*. The existing selection UX is unchanged.
+- At `StartRequest` construction (k8s path) the app reads `repo_url`/`default_branch`
+  from the **selected workspace row** and sets three fields on `StartRequest`:
+  `RepoURL`, `BaseBranch`, `SessionBranch`. `SessionBranch` is `pico/<session-id>`
+  — the session id sanitized to a valid git ref — and this exact spelling is used
+  everywhere below. A workspace with an empty `repo_url` selected under the k8s
+  runner is a clear error ("workspace not configured for cloud"). The runner stays
+  config-light: it receives these on `StartRequest`, keeping `Provision` testable.
 - `clone_dir` (config; default `/sandbox/workspace`) is **authoritative**: all
   references to `/sandbox/workspace` in the sequence below read from `clone_dir`,
   not a literal.
