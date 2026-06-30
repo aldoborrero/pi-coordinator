@@ -62,7 +62,10 @@ runner:
         repo: https://github.com/acme/demo.git
         default_branch: main
 `)
-	cfg, err := ParseConfig(raw) // use the project's existing parse entrypoint
+	// Follow the existing config_test.go style: the parse entrypoint is
+	// decodeConfig(data []byte) (Config, error). (Some tests yaml.Unmarshal into a
+	// Config directly — match whatever config_test.go already does.)
+	cfg, err := decodeConfig(raw)
 	if err != nil {
 		t.Fatalf("parse: %v", err)
 	}
@@ -127,7 +130,8 @@ And to `default_config.yaml` under `kubernetes:`:
 ```go
 func TestWorkspaceRepoFieldsRoundTrip(t *testing.T) {
 	s := newTestStore(t) // use the existing test-store helper
-	ws, err := s.UpsertWorkspaceByName(context.Background(), Workspace{
+	// NOTE: workspaces.path is UNIQUE; name is NOT. Key the upsert on path.
+	ws, err := s.UpsertWorkspaceByPath(context.Background(), Workspace{
 		Name: "demo", Path: "cloud://demo",
 		RepoURL: "https://github.com/acme/demo.git", DefaultBranch: "main",
 	})
@@ -151,7 +155,7 @@ func TestWorkspaceRepoFieldsRoundTrip(t *testing.T) {
   - Add `RepoURL string` and `DefaultBranch string` to the `Workspace` struct.
   - Add `repo_url TEXT` and `default_branch TEXT` to the `workspaces` CREATE TABLE.
   - Add `ensureColumn(... "workspaces", "repo_url", "TEXT")` and the same for `default_branch` in `migrate()` (follow the existing `ensureColumn` calls).
-  - Add `UpsertWorkspaceByName(ctx, Workspace) (Workspace, error)`: `INSERT ... ON CONFLICT(name) DO UPDATE SET path=excluded.path, repo_url=excluded.repo_url, default_branch=excluded.default_branch` (match the existing workspace unique key; if name isn't unique today, key on `path` or add a unique index — verify against the current schema and follow it).
+  - Add `UpsertWorkspaceByPath(ctx, Workspace) (Workspace, error)`: `INSERT ... ON CONFLICT(path) DO UPDATE SET name=excluded.name, repo_url=excluded.repo_url, default_branch=excluded.default_branch`, then return the row (with its `ID`). The `workspaces` table has `path TEXT NOT NULL UNIQUE` and **`name` is not unique** — so the upsert keys on `path` (the seeding step uses the deterministic `cloud://<name>` path). The existing `UpsertWorkspace` uses `INSERT OR IGNORE (path, name)`; follow that style but use `DO UPDATE` so repo fields refresh.
   - Ensure `GetWorkspace`/`ListWorkspaces` SELECT the two new columns and scan them.
 
 - [ ] **Step 4: Run test, verify it passes** — `go test ./internal/store/ -run TestWorkspaceRepoFieldsRoundTrip` → PASS. Also run `go test ./internal/store/` to confirm existing store tests still pass (migration didn't break them).
@@ -175,20 +179,21 @@ func TestSeedKubernetesWorkspaces(t *testing.T) {
 	if err := SeedKubernetesWorkspaces(context.Background(), s, ws); err != nil {
 		t.Fatalf("seed: %v", err)
 	}
-	got, err := s.GetWorkspaceByName(context.Background(), "demo")
+	// name is not unique; look up by the deterministic seed path.
+	got, err := s.GetWorkspaceByPath(context.Background(), "cloud://demo")
 	if err != nil {
 		t.Fatalf("get: %v", err)
 	}
-	if got.RepoURL != "https://github.com/acme/demo.git" {
+	if got.RepoURL != "https://github.com/acme/demo.git" || got.DefaultBranch != "main" {
 		t.Fatalf("not seeded: %+v", got)
 	}
 }
 ```
-(If `GetWorkspaceByName` doesn't exist, add it alongside the existing workspace getters in Task 2.)
+(`GetWorkspaceByPath` likely already exists for discovery; if not, add it alongside the getters in Task 2.)
 
 - [ ] **Step 2: Run test, verify it fails** — `go test ./internal/app/ -run TestSeedKubernetesWorkspaces` → FAIL.
 
-- [ ] **Step 3: Implement** — add `SeedKubernetesWorkspaces(ctx, store, []config.WorkspaceMapping) error` that derives a stable cloud path (e.g. `Path: "cloud://"+m.Name`) and calls `UpsertWorkspaceByName`. Call it once during App init (after the store is opened, before serving), guarded by `len(cfg.Runner.Kubernetes.Workspaces) > 0`.
+- [ ] **Step 3: Implement** — add `SeedKubernetesWorkspaces(ctx, store, []config.WorkspaceMapping) error` that, for each mapping, derives the stable path `"cloud://"+m.Name` and calls `UpsertWorkspaceByPath(ctx, Workspace{Name: m.Name, Path: "cloud://"+m.Name, RepoURL: m.Repo, DefaultBranch: m.DefaultBranch})`. Call it once during `App.New` (after the store is opened, before serving), guarded by `len(cfg.Runner.Kubernetes.Workspaces) > 0`.
 
 - [ ] **Step 4: Run test, verify it passes** — `go test ./internal/app/ -run TestSeedKubernetesWorkspaces` → PASS.
 
@@ -289,7 +294,9 @@ func TestApplyCloudRepoToRequest(t *testing.T) {
 
 - [ ] **Step 2: Run test, verify it fails** → FAIL.
 
-- [ ] **Step 3: Implement** `applyCloudRepo(req *runner.StartRequest, ws store.Workspace, runnerType string) error`: when `runnerType == "kubernetes"`, require `ws.RepoURL != ""` (else error `"workspace %q is not configured for cloud (no repo_url)"`), then set `req.RepoURL = ws.RepoURL`, `req.BaseBranch` (default `"main"` if empty), `req.SessionBranch = runner.SessionBranchName(req.SessionID)`. For other runners, return nil. Call it in the prompt-start path where `req.Workspace` is already set (the `PromptSession`/`runnerWorkspace` area in `app.go`), so all three Telegram construction sites inherit it.
+- [ ] **Step 3: Implement** `applyCloudRepo(req *runner.StartRequest, ws store.Workspace, runnerType string) error`: when `runnerType == "kubernetes"`, require `ws.RepoURL != ""` (else error `"workspace %q is not configured for cloud (no repo_url)"`), then set `req.RepoURL = ws.RepoURL`, `req.BaseBranch` (default `"main"` if empty), `req.SessionBranch = runner.SessionBranchName(req.SessionID)`. For other runners, return nil.
+
+  **Placement is load-bearing:** `App.PromptSession` receives `req runner.StartRequest` **by value** and reassigns `req.Workspace` locally before calling `r.Prompt(ctx, req, ...)`. Call `applyCloudRepo(&req, ws, runnerType)` **inside `PromptSession`, immediately after the `req.Workspace` assignment** — not at the three Telegram construction sites, where mutating the pre-copy `req` would have no effect on the value `PromptSession` actually uses. Return its error so the existing `"Failed to start pi: "+err.Error()` handler surfaces a misconfigured-workspace clearly.
 
 - [ ] **Step 4: Run test, verify it passes** → PASS.
 
