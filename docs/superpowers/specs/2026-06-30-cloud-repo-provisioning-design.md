@@ -123,7 +123,11 @@ git's native extension points:
   cannot ride a git hook. Instead, pico observes a successful push of the session
   branch (from the session's event stream, which already carries the agent's tool
   output, and/or by polling the remote) and opens/updates the PR via the GitHub API
-  **from outside the sandbox**. The PR token therefore never enters the sandbox.
+  **from outside the sandbox**. The PR token therefore never enters the sandbox. The
+  watcher's lifecycle is tied to the session: it starts when provisioning completes
+  and stops on session teardown. Its push-detection mechanism, and whether it must
+  survive a pico restart (re-attach to live sessions on startup), are called out in
+  Open questions.
 
 ### Clone target
 
@@ -158,10 +162,14 @@ runners:
   sandbox via exec stdin only — never placed in the AgentHarness CR spec (which is
   stored in etcd and broadly readable).
 - The app layer resolves the selected workspace → repo and adds three fields to
-  `StartRequest`: `RepoURL`, `BaseBranch`, `SessionBranch` (derived per session,
-  `pico/<short-session-id>`, a unique valid ref). The runner stays config-light:
-  it receives these on `StartRequest` rather than reaching into config, keeping
+  `StartRequest`: `RepoURL`, `BaseBranch`, `SessionBranch`. `SessionBranch` is
+  `pico/<session-id>` — the session id sanitized to a valid git ref — and this
+  exact spelling is used everywhere below. The runner stays config-light: it
+  receives these on `StartRequest` rather than reaching into config, keeping
   `Provision` testable.
+- `clone_dir` (config; default `/sandbox/workspace`) is **authoritative**: all
+  references to `/sandbox/workspace` in the sequence below read from `clone_dir`,
+  not a literal.
 - The session store persists `RepoURL`, `BaseBranch`, `SessionBranch`, and the
   clone dir alongside the session row (analogous to the existing
   `WorktreeBranch`/`BaseCommit` fields), so resume/reconnect and PR-on-push know
@@ -186,9 +194,13 @@ Run after the harness is Ready and before pi launches:
 6. **Launch pi** with workdir `/sandbox/workspace`.
 
 **Resume / idempotency.** Reconnecting to an existing session must not re-clone over
-the agent's work-in-progress. The provisioner probes: if `/sandbox/workspace/.git`
-already exists, it skips steps 2–5 and re-execs pi. We do **not** auto-`fetch` on
-resume (it could clobber uncommitted state).
+the agent's work-in-progress. The provisioner probes: if `<clone_dir>/.git` already
+exists, it skips steps 2–5 and re-execs pi. We do **not** auto-`fetch` on resume (it
+could clobber uncommitted state). One consequence to decide in the plan: skipping
+step 2 means a resumed session keeps the token file written at first provision,
+which may be stale if the token has since rotated/expired — see the token-rotation
+open question. The plan must choose explicit resume-path token behavior (refresh the
+token file on resume vs. accept staleness for the first cut).
 
 ## Artifacts & repos
 
@@ -234,7 +246,9 @@ transparent wiring.
   successful session-branch push (parsing the agent's streamed tool output for a
   push marker vs. polling the remote for the branch) is an implementation detail to
   finalize in the plan. Polling is simplest and most robust; a hook-emitted marker
-  on the existing stream is lower-latency.
+  on the existing stream is lower-latency. The plan should also decide whether the
+  watcher re-attaches to live sessions after a pico restart, or only runs for
+  sessions started in the current process.
 - **L2 network-layer enforcement.** Restrict github/`api.github.com` egress to a
   single dedicated helper binary (with `git`/`curl`/`node` denied github egress) so
   native push is blocked at the network layer even for an adversarial agent. This
