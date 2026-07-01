@@ -370,10 +370,33 @@ func (a *App) PromptSession(ctx context.Context, sess store.Session, ws store.Wo
 		return sess, err
 	}
 	req.Workspace = runnerWorkspace(prepared, ws)
+	if err := applyCloudRepo(&req, ws, normalizedRunnerType(runnerType)); err != nil {
+		return prepared, err
+	}
 	if err := r.Prompt(ctx, req, message, images); err != nil {
 		return prepared, err
 	}
 	return prepared, nil
+}
+
+// applyCloudRepo populates the git-provisioning fields of req from ws when
+// running under the kubernetes runner. For all other runner types it is a
+// no-op. Returns an error when the kubernetes runner is selected but the
+// workspace has no repo_url configured.
+func applyCloudRepo(req *runner.StartRequest, ws store.Workspace, runnerType string) error {
+	if runnerType != "kubernetes" {
+		return nil
+	}
+	if ws.RepoURL == "" {
+		return fmt.Errorf("workspace %q is not configured for cloud (no repo_url)", ws.Path)
+	}
+	req.RepoURL = ws.RepoURL
+	req.BaseBranch = ws.DefaultBranch
+	if req.BaseBranch == "" {
+		req.BaseBranch = "main"
+	}
+	req.SessionBranch = runner.SessionBranchName(req.SessionID)
+	return nil
 }
 
 func (a *App) SteerSession(ctx context.Context, sess store.Session, ws store.Workspace, req runner.StartRequest, message string, images []runner.ImageAttachment) error {

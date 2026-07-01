@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/xiaot/pi-coordinator/internal/config"
+	"github.com/xiaot/pi-coordinator/internal/runner"
 	"github.com/xiaot/pi-coordinator/internal/store"
 )
 
@@ -18,6 +19,25 @@ func newTestStore(t *testing.T) *store.Store {
 	}
 	t.Cleanup(func() { _ = s.Close() })
 	return s
+}
+
+func TestApplyCloudRepoToRequest(t *testing.T) {
+	ws := store.Workspace{RepoURL: "https://github.com/acme/demo.git", DefaultBranch: "main"}
+	req := &runner.StartRequest{SessionID: "abc"}
+	if err := applyCloudRepo(req, ws, "kubernetes"); err != nil {
+		t.Fatalf("apply: %v", err)
+	}
+	if req.RepoURL == "" || req.BaseBranch != "main" || req.SessionBranch != "pico/abc" {
+		t.Fatalf("repo not applied: %+v", req)
+	}
+	// non-cloud workspace under kubernetes is an error
+	if err := applyCloudRepo(&runner.StartRequest{SessionID: "x"}, store.Workspace{}, "kubernetes"); err == nil {
+		t.Fatalf("expected error for workspace without repo_url under kubernetes")
+	}
+	// non-kubernetes runner: no-op, no error
+	if err := applyCloudRepo(&runner.StartRequest{SessionID: "x"}, store.Workspace{}, "local"); err != nil {
+		t.Fatalf("local runner should be a no-op: %v", err)
+	}
 }
 
 func TestSeedKubernetesWorkspaces(t *testing.T) {
