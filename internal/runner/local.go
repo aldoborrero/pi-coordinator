@@ -68,7 +68,7 @@ func (l *Local) Prompt(ctx context.Context, req StartRequest, message string, im
 	if err != nil {
 		return err
 	}
-	return proc.SendWithModel(req.Model, buildRPCPayload("prompt", message, images))
+	return proc.SendWithModel(req.Model, buildRPCPayload(rpcPrompt, message, images))
 }
 
 func (l *Local) Steer(ctx context.Context, req StartRequest, message string, images []ImageAttachment) error {
@@ -77,12 +77,12 @@ func (l *Local) Steer(ctx context.Context, req StartRequest, message string, ima
 		return err
 	}
 	if fresh {
-		return proc.SendWithModel(req.Model, buildRPCPayload("prompt", message, images))
+		return proc.SendWithModel(req.Model, buildRPCPayload(rpcPrompt, message, images))
 	}
 	if proc.IsStreaming() {
-		return proc.SendWithModel(req.Model, buildRPCPayload("steer", message, images))
+		return proc.SendWithModel(req.Model, buildRPCPayload(rpcSteer, message, images))
 	}
-	return proc.SendWithModel(req.Model, buildRPCPayload("prompt", message, images))
+	return proc.SendWithModel(req.Model, buildRPCPayload(rpcPrompt, message, images))
 }
 
 func buildRPCPayload(kind string, message string, images []ImageAttachment) map[string]any {
@@ -98,7 +98,7 @@ func buildSetModelPayload(model string) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return map[string]any{"type": "set_model", "provider": provider, "modelId": modelID}, nil
+	return map[string]any{"type": rpcSetModel, "provider": provider, "modelId": modelID}, nil
 }
 
 func splitModelRef(model string) (string, string, error) {
@@ -307,7 +307,7 @@ func (l *Local) queryAvailableModels(ctx context.Context) ([]ModelInfo, error) {
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}
-	payload, err := json.Marshal(map[string]any{"id": "models_1", "type": "get_available_models"})
+	payload, err := json.Marshal(map[string]any{"id": rpcModelsQueryID, "type": rpcGetAvailableModels})
 	if err != nil {
 		_ = cmd.Process.Kill()
 		return nil, err
@@ -337,7 +337,7 @@ func (l *Local) queryAvailableModels(ctx context.Context) ([]ModelInfo, error) {
 		if err := json.Unmarshal(scanner.Bytes(), &resp); err != nil {
 			continue
 		}
-		if resp.ID != "models_1" || resp.Type != "response" || resp.Command != "get_available_models" {
+		if resp.ID != rpcModelsQueryID || resp.Type != rpcResponse || resp.Command != rpcGetAvailableModels {
 			continue
 		}
 		found = true
@@ -660,7 +660,7 @@ func (l *Local) watch(proc *LocalProcess, r io.Reader) {
 			Type string `json:"type"`
 		}
 		_ = json.Unmarshal(line, &event)
-		if event.Type == "agent_end" || event.Type == "done" {
+		if event.Type == rpcEventAgentEnd || event.Type == rpcEventDone {
 			proc.setStreaming(false)
 			go l.idleKill(proc)
 		}

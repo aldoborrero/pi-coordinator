@@ -80,7 +80,7 @@ func (d *Docker) Prompt(ctx context.Context, req StartRequest, message string, i
 	if err != nil {
 		return err
 	}
-	return proc.SendWithModel(req.Model, buildRPCPayload("prompt", message, images))
+	return proc.SendWithModel(req.Model, buildRPCPayload(rpcPrompt, message, images))
 }
 
 func (d *Docker) Steer(ctx context.Context, req StartRequest, message string, images []ImageAttachment) error {
@@ -89,12 +89,12 @@ func (d *Docker) Steer(ctx context.Context, req StartRequest, message string, im
 		return err
 	}
 	if fresh {
-		return proc.SendWithModel(req.Model, buildRPCPayload("prompt", message, images))
+		return proc.SendWithModel(req.Model, buildRPCPayload(rpcPrompt, message, images))
 	}
 	if proc.IsStreaming() {
-		return proc.SendWithModel(req.Model, buildRPCPayload("steer", message, images))
+		return proc.SendWithModel(req.Model, buildRPCPayload(rpcSteer, message, images))
 	}
-	return proc.SendWithModel(req.Model, buildRPCPayload("prompt", message, images))
+	return proc.SendWithModel(req.Model, buildRPCPayload(rpcPrompt, message, images))
 }
 
 func (d *Docker) AvailableModels(ctx context.Context, refresh bool) ([]ModelInfo, error) {
@@ -321,7 +321,7 @@ func (d *Docker) queryAvailableModels(ctx context.Context) ([]ModelInfo, error) 
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}
-	payload, err := json.Marshal(map[string]any{"id": "models_1", "type": "get_available_models"})
+	payload, err := json.Marshal(map[string]any{"id": rpcModelsQueryID, "type": rpcGetAvailableModels})
 	if err != nil {
 		_ = cmd.Process.Kill()
 		return nil, err
@@ -583,7 +583,7 @@ func readModelsResponse(ctx context.Context, cmd *exec.Cmd, stdout io.Reader) ([
 			outputSample = appendSample(outputSample, line)
 			continue
 		}
-		if resp.ID != "models_1" || resp.Type != "response" || resp.Command != "get_available_models" {
+		if resp.ID != rpcModelsQueryID || resp.Type != rpcResponse || resp.Command != rpcGetAvailableModels {
 			outputSample = appendSample(outputSample, line)
 			continue
 		}
@@ -629,7 +629,7 @@ func (d *Docker) watch(proc *LocalProcess, r io.Reader) {
 			}
 			continue
 		}
-		if event.Type == "agent_end" || event.Type == "done" {
+		if event.Type == rpcEventAgentEnd || event.Type == rpcEventDone {
 			proc.setStreaming(false)
 			go d.idleKill(proc)
 			if d.opts.Logger != nil {
