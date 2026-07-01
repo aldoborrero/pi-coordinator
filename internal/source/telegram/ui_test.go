@@ -30,7 +30,7 @@ func TestTemporaryStartedTaskKeyboardOnlyShowsFollow(t *testing.T) {
 }
 
 func TestCreatedTopicKeyboardForTemporarySessionOnlyShowsDocker(t *testing.T) {
-	kb := createdTopicKeyboard("sess-1", false, true)
+	kb := createdTopicKeyboard("sess-1", false, true, false)
 	if len(kb.InlineKeyboard) != 2 {
 		t.Fatalf("expected 2 rows, got %d", len(kb.InlineKeyboard))
 	}

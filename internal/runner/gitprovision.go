@@ -64,8 +64,8 @@ func BuildProvisionSteps(in ProvisionInput) []ProvisionStep {
 		writeFile("write-hook", hooks+"/pre-push", "0700", []byte(in.PrePushHook)),
 		writeFile("write-token", tokenFile, "0600", []byte(in.Token)),
 		{Name: "clone", Argv: []string{"sh", "-c",
-			`PICO_GIT_TOKEN_FILE=` + tokenFile + ` git -c credential.helper=` + helper +
-				` clone --branch ` + in.BaseBranch + ` ` + in.RepoURL + ` ` + in.CloneDir}},
+			`PICO_GIT_TOKEN_FILE="$1" git -c credential.helper="$2" clone --branch "$3" -- "$4" "$5"`,
+			"sh", tokenFile, helper, in.BaseBranch, in.RepoURL, in.CloneDir}},
 		gitCfg("config-helper", "credential.helper", helper),
 		gitCfg("config-hooks", "core.hooksPath", hooks),
 		gitCfg("config-name", "user.name", in.UserName),

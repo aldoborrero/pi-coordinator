@@ -56,6 +56,69 @@ func TestResolveGitToken(t *testing.T) {
 	}
 }
 
+func TestIsCloudWorkspace(t *testing.T) {
+	a := &App{}
+	cloud := store.Workspace{RepoURL: "https://github.com/acme/demo.git"}
+	local := store.Workspace{Path: "/home/user/project"}
+	if !a.IsCloudWorkspace(cloud) {
+		t.Fatalf("workspace with RepoURL should be a cloud workspace")
+	}
+	if a.IsCloudWorkspace(local) {
+		t.Fatalf("workspace without RepoURL should not be a cloud workspace")
+	}
+}
+
+func TestSetSessionRepoCalledForCloudKubernetes(t *testing.T) {
+	s := newTestStore(t)
+	ctx := context.Background()
+
+	ws, _, err := s.UpsertWorkspace(ctx, "cloud://demo", "demo")
+	if err != nil {
+		t.Fatalf("upsert workspace: %v", err)
+	}
+	if _, err := s.UpsertWorkspaceByPath(ctx, store.Workspace{
+		ID: ws.ID, Path: "cloud://demo", Name: "demo",
+		RepoURL: "https://github.com/acme/demo.git", DefaultBranch: "main",
+	}); err != nil {
+		t.Fatalf("set repo_url: %v", err)
+	}
+	ws, err = s.GetWorkspaceByPath(ctx, "cloud://demo")
+	if err != nil {
+		t.Fatalf("get workspace: %v", err)
+	}
+
+	sess, err := s.CreatePlaceholderSession(ctx, ws.ID, "test task")
+	if err != nil {
+		t.Fatalf("create session: %v", err)
+	}
+
+	req := &runner.StartRequest{SessionID: sess.ID}
+	if err := applyCloudRepo(req, ws, "kubernetes"); err != nil {
+		t.Fatalf("applyCloudRepo: %v", err)
+	}
+	cloneDir := "/sandbox/workspace"
+	if err := s.SetSessionRepo(ctx, sess.ID, req.RepoURL, req.BaseBranch, req.SessionBranch, cloneDir); err != nil {
+		t.Fatalf("SetSessionRepo: %v", err)
+	}
+
+	got, err := s.GetSession(ctx, sess.ID)
+	if err != nil {
+		t.Fatalf("get session: %v", err)
+	}
+	if got.RepoURL != "https://github.com/acme/demo.git" {
+		t.Fatalf("RepoURL not persisted: %q", got.RepoURL)
+	}
+	if got.BaseBranch != "main" {
+		t.Fatalf("BaseBranch not persisted: %q", got.BaseBranch)
+	}
+	if got.SessionBranch == "" {
+		t.Fatalf("SessionBranch not persisted")
+	}
+	if got.CloneDir != "/sandbox/workspace" {
+		t.Fatalf("CloneDir not persisted: %q", got.CloneDir)
+	}
+}
+
 func TestSeedKubernetesWorkspaces(t *testing.T) {
 	s := newTestStore(t)
 	ws := []config.WorkspaceMapping{{Name: "demo", Repo: "https://github.com/acme/demo.git", DefaultBranch: "main"}}

@@ -1523,7 +1523,7 @@ func restoreAwaitRunMode(ctx context.Context, b *Bot, userID, chatID int64, mess
 		b.editMessageText(chatID, messageID, "Failed to read workspace: "+err.Error(), nil)
 		return
 	}
-	b.editMessageText(chatID, messageID, awaitRunModeText(ctx, b, sess, ws), createdTopicKeyboard(sess.ID, b.app.IsGitWorkspace(ctx, ws), b.app.IsTemporaryWorkspace(ws)))
+	b.editMessageText(chatID, messageID, awaitRunModeText(ctx, b, sess, ws), createdTopicKeyboard(sess.ID, b.app.IsGitWorkspace(ctx, ws), b.app.IsTemporaryWorkspace(ws), b.app.IsCloudWorkspace(ws)))
 }
 
 func startNewTask(ctx context.Context, b *Bot, chat Chat, userID int64, workspaceID int64, prompt string, images []runner.ImageAttachment) {
@@ -1550,7 +1550,7 @@ func startNewTask(ctx context.Context, b *Bot, chat Chat, userID int64, workspac
 		TaskChatID:   chat.ID,
 		TaskChatType: chat.Type,
 	})
-	b.send(chatID, awaitRunModeText(ctx, b, sess, ws), createdTopicKeyboard(sess.ID, b.app.IsGitWorkspace(ctx, ws), false))
+	b.send(chatID, awaitRunModeText(ctx, b, sess, ws), createdTopicKeyboard(sess.ID, b.app.IsGitWorkspace(ctx, ws), false, b.app.IsCloudWorkspace(ws)))
 }
 
 func startTemporaryTask(ctx context.Context, b *Bot, chat Chat, userID int64, prompt string, images []runner.ImageAttachment) {
@@ -1578,7 +1578,7 @@ func startTemporaryTask(ctx context.Context, b *Bot, chat Chat, userID int64, pr
 		TaskChatType: chat.Type,
 		Temporary:    true,
 	})
-	b.send(chatID, awaitRunModeText(ctx, b, sess, ws), createdTopicKeyboard(sess.ID, false, true))
+	b.send(chatID, awaitRunModeText(ctx, b, sess, ws), createdTopicKeyboard(sess.ID, false, true, false))
 }
 
 func handleRunMode(ctx context.Context, b *Bot, update Update, runnerType string) {
@@ -1605,7 +1605,7 @@ func handleRunMode(ctx context.Context, b *Bot, update Update, runnerType string
 			b.send(q.Message.Chat.ID, "Temporary sessions only support Docker.", nil)
 			return
 		}
-	} else if runnerType != "local" && !b.app.IsGitWorkspace(ctx, ws) {
+	} else if runnerType != "local" && !b.app.IsCloudWorkspace(ws) && !b.app.IsGitWorkspace(ctx, ws) {
 		b.send(q.Message.Chat.ID, "Worktree, Docker, and Kubernetes modes require a Git workspace with at least one commit.", nil)
 		return
 	}

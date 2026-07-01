@@ -520,7 +520,7 @@ func temporaryStartedTaskKeyboard(groupChatID int64, topicID int) inlineKeyboard
 	}}}
 }
 
-func createdTopicKeyboard(sessionID string, gitWorkspace bool, temporary bool) inlineKeyboardMarkup {
+func createdTopicKeyboard(sessionID string, gitWorkspace bool, temporary bool, cloudWorkspace bool) inlineKeyboardMarkup {
 	var runRow []inlineKeyboardButton
 	if temporary {
 		runRow = []inlineKeyboardButton{{Text: "Docker", CallbackData: "rundocker:" + sessionID}}
@@ -530,6 +530,10 @@ func createdTopicKeyboard(sessionID string, gitWorkspace bool, temporary bool) i
 			runRow = append(runRow,
 				inlineKeyboardButton{Text: "Worktree", CallbackData: "runworktree:" + sessionID},
 				inlineKeyboardButton{Text: "Docker", CallbackData: "rundocker:" + sessionID},
+			)
+		}
+		if gitWorkspace || cloudWorkspace {
+			runRow = append(runRow,
 				inlineKeyboardButton{Text: "Kubernetes", CallbackData: "runkubernetes:" + sessionID},
 			)
 		}

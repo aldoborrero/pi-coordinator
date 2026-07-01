@@ -175,6 +175,7 @@ func (a *agentharnessProvisioner) Provision(ctx context.Context, req StartReques
 	if err := a.provisionWorkspace(ctx, sbID, req); err != nil {
 		return nil, fmt.Errorf("kubernetes: provision workspace: %w", err)
 	}
+	// TODO(wire watcher): start WatchAndOpenPR for cloud sessions once PR title/body source + lifecycle are decided (see spec open questions)
 
 	// 5. Set up stdin/stdout pipes for the gRPC stream.
 	stdinR, stdinW := io.Pipe()

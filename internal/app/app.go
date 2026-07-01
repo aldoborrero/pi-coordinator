@@ -382,6 +382,17 @@ func (a *App) PromptSession(ctx context.Context, sess store.Session, ws store.Wo
 	if err := applyCloudRepo(&req, ws, normalizedRunnerType(runnerType)); err != nil {
 		return prepared, err
 	}
+	if req.RepoURL != "" {
+		cloneDir := a.cfg.Runner.Kubernetes.Git.CloneDir
+		if cloneDir == "" {
+			cloneDir = "/sandbox/workspace"
+		}
+		if err := a.store.SetSessionRepo(ctx, prepared.ID, req.RepoURL, req.BaseBranch, req.SessionBranch, cloneDir); err != nil {
+			if a.log != nil {
+				a.log.Warn("failed to persist session repo fields", "session_id", prepared.ID, "error", err)
+			}
+		}
+	}
 	if err := r.Prompt(ctx, req, message, images); err != nil {
 		return prepared, err
 	}
@@ -422,6 +433,12 @@ func (a *App) IsGitWorkspace(ctx context.Context, ws store.Workspace) bool {
 	return runner.IsGitWorkspace(ctx, ws.Path)
 }
 
+// IsCloudWorkspace reports whether ws is a cloud workspace (repo cloned
+// inside the sandbox at session start, not a local filesystem path).
+func (a *App) IsCloudWorkspace(ws store.Workspace) bool {
+	return ws.RepoURL != ""
+}
+
 func (a *App) HasDirtyChanges(ctx context.Context, ws store.Workspace) bool {
 	return runner.HasDirtyChanges(ctx, ws.Path)
 }
@@ -450,6 +467,11 @@ func (a *App) prepareRunner(ctx context.Context, sess store.Session, ws store.Wo
 	case "local":
 		return sess, a.local, nil
 	case "worktree", "docker", "kubernetes":
+		// Cloud kubernetes sessions have no local worktree; the repo is cloned
+		// inside the sandbox at provision time. Skip wt.Ensure entirely.
+		if runnerType == "kubernetes" && a.IsCloudWorkspace(ws) {
+			return sess, a.k8s, nil
+		}
 		meta, _, err := a.wt.Ensure(ctx, sess.ID, ws.Path, runner.WorktreeMeta{
 			Path:       sess.WorktreePath,
 			Branch:     sess.WorktreeBranch,

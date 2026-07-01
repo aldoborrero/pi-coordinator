@@ -62,7 +62,10 @@ func TestBuildProvisionSteps(t *testing.T) {
 	joined := stepsToString(steps)
 	mustContain(t, joined, "/sandbox/.pico/credential-helper")
 	mustContain(t, joined, "/sandbox/.pico/token")
-	mustContain(t, joined, "clone --branch main https://github.com/acme/demo.git /sandbox/workspace")
+	mustContain(t, joined, `clone --branch "$3" -- "$4" "$5"`)
+	mustContain(t, joined, in.RepoURL)
+	mustContain(t, joined, in.BaseBranch)
+	mustContain(t, joined, in.CloneDir)
 	mustNotContain(t, joined, in.Token) // token must never appear in any argv, in any form
 	mustContain(t, joined, "credential.helper /sandbox/.pico/credential-helper")
 	mustContain(t, joined, "core.hooksPath /sandbox/.pico/hooks")
