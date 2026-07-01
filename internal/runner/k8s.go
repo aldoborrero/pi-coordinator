@@ -36,6 +36,12 @@ type KubernetesOptions struct {
 	OpenShellToken      string // bearer token for OpenShell gateway
 	OpenShellInsecure   bool   // skip TLS verification
 	ModelConfigRef      string // kagent ModelConfig name for credential management
+
+	// Git provisioning credentials.
+	GitToken     string // resolved token value (not a file path)
+	GitUserName  string
+	GitUserEmail string
+	GitCloneDir  string
 }
 
 // Kubernetes drives pi sessions by provisioning kagent AgentHarness sandboxes
@@ -172,6 +178,10 @@ func NewKubernetes(opts KubernetesOptions) *Kubernetes {
 		logger:              opts.Logger,
 		binary:              opts.Binary,
 		extensions:          opts.Plugins,
+		gitToken:            opts.GitToken,
+		gitUserName:         opts.GitUserName,
+		gitUserEmail:        opts.GitUserEmail,
+		gitCloneDir:         cmpOrDefault(opts.GitCloneDir, "/sandbox/workspace"),
 	})
 
 	return &Kubernetes{
@@ -596,6 +606,14 @@ func (p *K8sProcess) setStreaming(v bool) {
 
 // ptr returns a pointer to v.  Useful for Kubernetes API fields that require *bool, *int64, etc.
 func ptr[T any](v T) *T { return &v }
+
+// cmpOrDefault returns v if non-empty, otherwise def.
+func cmpOrDefault(v, def string) string {
+	if v == "" {
+		return def
+	}
+	return v
+}
 
 func sanitisePodName(name string) string {
 	name = strings.ToLower(name)

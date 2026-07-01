@@ -38,6 +38,12 @@ type provisionerConfig struct {
 	modelConfigRef      string
 	binary              string
 	extensions          []string // pi extension package sources installed via the AgentHarness CR
+
+	// Git provisioning credentials.
+	gitToken     string
+	gitUserName  string
+	gitUserEmail string
+	gitCloneDir  string
 }
 
 // agentharnessProvisioner creates kagent AgentHarness CRDs and communicates

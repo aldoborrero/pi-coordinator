@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -37,6 +38,21 @@ func TestApplyCloudRepoToRequest(t *testing.T) {
 	// non-kubernetes runner: no-op, no error
 	if err := applyCloudRepo(&runner.StartRequest{SessionID: "x"}, store.Workspace{}, "local"); err != nil {
 		t.Fatalf("local runner should be a no-op: %v", err)
+	}
+}
+
+func TestResolveGitToken(t *testing.T) {
+	f := t.TempDir() + "/tok"
+	if err := os.WriteFile(f, []byte("  ghs_abc\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, err := resolveGitToken(f)
+	if err != nil || got != "ghs_abc" {
+		t.Fatalf("resolveGitToken = %q, %v", got, err)
+	}
+	// empty token_file => no cloud configured => no-op, no error
+	if v, err := resolveGitToken(""); err != nil || v != "" {
+		t.Fatalf("empty token_file should be a no-op, got %q %v", v, err)
 	}
 }
 

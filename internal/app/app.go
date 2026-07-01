@@ -90,6 +90,11 @@ func New(cfg config.Config, paths config.Paths, logger *slog.Logger) (*App, erro
 		PluginUpdateInterval: time.Duration(cfg.PluginUpdateIntervalMinutes) * time.Minute,
 		Logger:               logger,
 	})
+	gitToken, err := resolveGitToken(cfg.Runner.Kubernetes.Git.TokenFile)
+	if err != nil {
+		_ = st.Close()
+		return nil, err
+	}
 	k8s := runner.NewKubernetes(runner.KubernetesOptions{
 		Binary:               "pi",
 		Image:                cfg.Runner.Kubernetes.Image,
@@ -105,6 +110,10 @@ func New(cfg config.Config, paths config.Paths, logger *slog.Logger) (*App, erro
 		PluginAgentDir:       pluginDir,
 		PluginUpdateInterval: time.Duration(cfg.PluginUpdateIntervalMinutes) * time.Minute,
 		Logger:               logger,
+		GitToken:             gitToken,
+		GitUserName:          cfg.Runner.Kubernetes.Git.UserName,
+		GitUserEmail:         cfg.Runner.Kubernetes.Git.UserEmail,
+		GitCloneDir:          cfg.Runner.Kubernetes.Git.CloneDir,
 	})
 
 	app := &App{
@@ -477,6 +486,19 @@ func runnerWorkspace(sess store.Session, ws store.Workspace) string {
 		return ws.Path
 	}
 	return sess.WorktreePath
+}
+
+// resolveGitToken reads the git token from tokenFile. An empty path means no
+// cloud git is configured, so it returns "" with no error.
+func resolveGitToken(tokenFile string) (string, error) {
+	if strings.TrimSpace(tokenFile) == "" {
+		return "", nil
+	}
+	data, err := os.ReadFile(tokenFile)
+	if err != nil {
+		return "", fmt.Errorf("read git token_file %q: %w", tokenFile, err)
+	}
+	return strings.TrimSpace(string(data)), nil
 }
 
 // k8sSessionDir resolves the Kubernetes runner's session directory,
