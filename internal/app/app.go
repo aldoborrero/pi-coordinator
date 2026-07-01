@@ -107,7 +107,7 @@ func New(cfg config.Config, paths config.Paths, logger *slog.Logger) (*App, erro
 		Logger:               logger,
 	})
 
-	return &App{
+	app := &App{
 		cfg:    &cfg,
 		paths:  paths,
 		log:    logger,
@@ -118,7 +118,31 @@ func New(cfg config.Config, paths config.Paths, logger *slog.Logger) (*App, erro
 		docker: docker,
 		k8s:    k8s,
 		wt:     runner.NewWorktreeManager(filepath.Join(paths.DataDir, "worktrees")),
-	}, nil
+	}
+	if len(cfg.Runner.Kubernetes.Workspaces) > 0 {
+		if err := SeedKubernetesWorkspaces(context.Background(), st, cfg.Runner.Kubernetes.Workspaces); err != nil {
+			_ = st.Close()
+			return nil, err
+		}
+	}
+	return app, nil
+}
+
+// SeedKubernetesWorkspaces upserts each configured kubernetes workspace into the
+// store so it is selectable at session start. Config is the declaration source;
+// the store is the runtime source. Idempotent (keyed on the cloud:// path).
+func SeedKubernetesWorkspaces(ctx context.Context, s *store.Store, mappings []config.WorkspaceMapping) error {
+	for _, m := range mappings {
+		if _, err := s.UpsertWorkspaceByPath(ctx, store.Workspace{
+			Name:          m.Name,
+			Path:          "cloud://" + m.Name,
+			RepoURL:       m.Repo,
+			DefaultBranch: m.DefaultBranch,
+		}); err != nil {
+			return fmt.Errorf("seed workspace %q: %w", m.Name, err)
+		}
+	}
+	return nil
 }
 
 func dockerMounts(mounts config.DockerMounts) []runner.DockerMount {
