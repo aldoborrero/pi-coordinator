@@ -43,6 +43,10 @@ type Session struct {
 	WorktreePath          string
 	WorktreeBranch        string
 	BaseCommit            string
+	RepoURL               string
+	BaseBranch            string
+	SessionBranch         string
+	CloneDir              string
 	CreatedAt             time.Time
 	UpdatedAt             time.Time
 }
@@ -95,6 +99,10 @@ CREATE TABLE IF NOT EXISTS sessions (
     worktree_path TEXT,
     worktree_branch TEXT,
     base_commit TEXT,
+    repo_url TEXT,
+    base_branch TEXT,
+    session_branch TEXT,
+    clone_dir TEXT,
     created_at DATETIME,
     updated_at DATETIME
 );
@@ -125,6 +133,10 @@ CREATE INDEX IF NOT EXISTS idx_sessions_topic_id ON sessions(topic_id);
 		{"worktree_path", `ALTER TABLE sessions ADD COLUMN worktree_path TEXT`},
 		{"worktree_branch", `ALTER TABLE sessions ADD COLUMN worktree_branch TEXT`},
 		{"base_commit", `ALTER TABLE sessions ADD COLUMN base_commit TEXT`},
+		{"repo_url", `ALTER TABLE sessions ADD COLUMN repo_url TEXT`},
+		{"base_branch", `ALTER TABLE sessions ADD COLUMN base_branch TEXT`},
+		{"session_branch", `ALTER TABLE sessions ADD COLUMN session_branch TEXT`},
+		{"clone_dir", `ALTER TABLE sessions ADD COLUMN clone_dir TEXT`},
 	} {
 		if err := s.ensureColumn(ctx, "sessions", col.name, col.stmt); err != nil {
 			return err
@@ -336,6 +348,20 @@ WHERE id = ?
 	return tx.Commit()
 }
 
+func (s *Store) SetSessionRepo(ctx context.Context, sessionID, repoURL, baseBranch, sessionBranch, cloneDir string) error {
+	now := time.Now().UTC()
+	_, err := s.db.ExecContext(ctx, `
+UPDATE sessions
+SET repo_url = ?,
+    base_branch = ?,
+    session_branch = ?,
+    clone_dir = ?,
+    updated_at = ?
+WHERE id = ?
+`, repoURL, baseBranch, sessionBranch, cloneDir, now, sessionID)
+	return err
+}
+
 func (s *Store) SetSessionWorktree(ctx context.Context, sessionID, worktreePath, worktreeBranch, baseCommit string) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -536,6 +562,10 @@ func scanSessionRows(row interface{ Scan(dest ...any) error }) (Session, error) 
 		&sess.WorktreePath,
 		&sess.WorktreeBranch,
 		&sess.BaseCommit,
+		&sess.RepoURL,
+		&sess.BaseBranch,
+		&sess.SessionBranch,
+		&sess.CloneDir,
 		&sess.CreatedAt,
 		&sess.UpdatedAt,
 	)
@@ -556,6 +586,10 @@ COALESCE(original_workspace_path,''),
 COALESCE(worktree_path,''),
 COALESCE(worktree_branch,''),
 COALESCE(base_commit,''),
+COALESCE(repo_url,''),
+COALESCE(base_branch,''),
+COALESCE(session_branch,''),
+COALESCE(clone_dir,''),
 created_at,
 updated_at FROM sessions`
 }

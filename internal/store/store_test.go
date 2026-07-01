@@ -17,6 +17,34 @@ func newTestStore(t *testing.T) *Store {
 	return s
 }
 
+func TestSetSessionRepo(t *testing.T) {
+	s := newTestStore(t)
+	ws, err := s.UpsertWorkspaceByPath(context.Background(), Workspace{
+		Name: "demo", Path: "cloud://demo",
+		RepoURL: "https://github.com/acme/demo.git", DefaultBranch: "main",
+	})
+	if err != nil {
+		t.Fatalf("upsert workspace: %v", err)
+	}
+	sess, err := s.CreatePlaceholderSession(context.Background(), ws.ID, "test session")
+	if err != nil {
+		t.Fatalf("create session: %v", err)
+	}
+	sessID := sess.ID
+	if err := s.SetSessionRepo(context.Background(), sessID,
+		"https://github.com/acme/demo.git", "main", "pico/"+sessID, "/sandbox/workspace"); err != nil {
+		t.Fatalf("set: %v", err)
+	}
+	got, err := s.GetSession(context.Background(), sessID)
+	if err != nil {
+		t.Fatalf("get: %v", err)
+	}
+	if got.SessionBranch != "pico/"+sessID || got.CloneDir != "/sandbox/workspace" ||
+		got.RepoURL != "https://github.com/acme/demo.git" || got.BaseBranch != "main" {
+		t.Fatalf("repo not persisted: %+v", got)
+	}
+}
+
 func TestWorkspaceRepoFieldsRoundTrip(t *testing.T) {
 	s := newTestStore(t)
 	ws, err := s.UpsertWorkspaceByPath(context.Background(), Workspace{
