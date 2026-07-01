@@ -17,3 +17,54 @@ func SessionBranchName(sessionID string) string {
 	}
 	return "pico/" + s
 }
+
+// ProvisionStep is one sandbox exec: argv plus optional stdin (used to deliver
+// file/secret content out of the argv, e.g. the token or a script body).
+type ProvisionStep struct {
+	Name  string
+	Argv  []string
+	Stdin []byte
+}
+
+// ProvisionInput carries everything BuildProvisionSteps needs. Token is delivered
+// via stdin + the credential helper, never embedded in an argv or the remote URL.
+type ProvisionInput struct {
+	RepoURL, BaseBranch, SessionBranch, CloneDir string
+	UserName, UserEmail, Token                   string
+	CredentialHelper, PrePushHook                string
+}
+
+// BuildProvisionSteps returns the ordered exec steps that provision the workspace.
+func BuildProvisionSteps(in ProvisionInput) []ProvisionStep {
+	const pico = "/sandbox/.pico"
+	helper := pico + "/credential-helper"
+	hooks := pico + "/hooks"
+	tokenFile := pico + "/token"
+
+	// writeFile: create parent dir, write stdin to $1, chmod. Body arrives on
+	// stdin so secrets/script contents never appear in the argv.
+	writeFile := func(name, path, mode string, body []byte) ProvisionStep {
+		return ProvisionStep{
+			Name:  name,
+			Stdin: body,
+			Argv:  []string{"sh", "-c", `umask 077; mkdir -p "$(dirname "$1")" && cat > "$1" && chmod "$2" "$1"`, "sh", path, mode},
+		}
+	}
+	gitCfg := func(name string, args ...string) ProvisionStep {
+		return ProvisionStep{Name: name, Argv: append([]string{"git", "-C", in.CloneDir, "config"}, args...)}
+	}
+
+	return []ProvisionStep{
+		writeFile("write-helper", helper, "0700", []byte(in.CredentialHelper)),
+		writeFile("write-hook", hooks+"/pre-push", "0700", []byte(in.PrePushHook)),
+		writeFile("write-token", tokenFile, "0600", []byte(in.Token)),
+		{Name: "clone", Argv: []string{"sh", "-c",
+			`PICO_GIT_TOKEN_FILE=` + tokenFile + ` git -c credential.helper=` + helper +
+				` clone --branch ` + in.BaseBranch + ` ` + in.RepoURL + ` ` + in.CloneDir}},
+		gitCfg("config-helper", "credential.helper", helper),
+		gitCfg("config-hooks", "core.hooksPath", hooks),
+		gitCfg("config-name", "user.name", in.UserName),
+		gitCfg("config-email", "user.email", in.UserEmail),
+		{Name: "checkout", Argv: []string{"git", "-C", in.CloneDir, "checkout", "-b", in.SessionBranch}},
+	}
+}

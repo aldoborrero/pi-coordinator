@@ -1,6 +1,9 @@
 package runner
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestSessionBranchName(t *testing.T) {
 	cases := map[string]string{
@@ -11,5 +14,55 @@ func TestSessionBranchName(t *testing.T) {
 		if got := SessionBranchName(in); got != want {
 			t.Fatalf("SessionBranchName(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+func stepsToString(steps []ProvisionStep) string {
+	lines := make([]string, len(steps))
+	for i, s := range steps {
+		lines[i] = strings.Join(s.Argv, " ")
+	}
+	return strings.Join(lines, "\n")
+}
+
+func mustContain(t *testing.T, haystack, needle string) {
+	t.Helper()
+	if !strings.Contains(haystack, needle) {
+		t.Fatalf("expected steps to contain %q\ngot:\n%s", needle, haystack)
+	}
+}
+
+func mustNotContain(t *testing.T, haystack, needle string) {
+	t.Helper()
+	if strings.Contains(haystack, needle) {
+		t.Fatalf("steps must NOT contain %q\ngot:\n%s", needle, haystack)
+	}
+}
+
+func TestBuildProvisionSteps(t *testing.T) {
+	in := ProvisionInput{
+		RepoURL: "https://github.com/acme/demo.git", BaseBranch: "main",
+		SessionBranch: "pico/abc", CloneDir: "/sandbox/workspace",
+		UserName: "pico-bot", UserEmail: "bot@x", Token: "ghs_x",
+		CredentialHelper: "HELPER", PrePushHook: "HOOK",
+	}
+	steps := BuildProvisionSteps(in)
+	joined := stepsToString(steps)
+	mustContain(t, joined, "/sandbox/.pico/credential-helper")
+	mustContain(t, joined, "/sandbox/.pico/token")
+	mustContain(t, joined, "clone --branch main https://github.com/acme/demo.git /sandbox/workspace")
+	mustNotContain(t, joined, in.Token) // token must never appear in any argv, in any form
+	mustContain(t, joined, "credential.helper /sandbox/.pico/credential-helper")
+	mustContain(t, joined, "core.hooksPath /sandbox/.pico/hooks")
+	mustContain(t, joined, "checkout -b pico/abc")
+
+	var tokenStep *ProvisionStep
+	for i := range steps {
+		if steps[i].Name == "write-token" {
+			tokenStep = &steps[i]
+		}
+	}
+	if tokenStep == nil || string(tokenStep.Stdin) != in.Token {
+		t.Fatalf("token must be delivered via write-token Stdin, got step=%v", tokenStep)
 	}
 }
