@@ -25,6 +25,8 @@ type Workspace struct {
 	Frequency       int
 	LatestSessionAt sql.NullTime
 	CreatedAt       time.Time
+	RepoURL         string
+	DefaultBranch   string
 }
 
 type Session struct {
@@ -75,7 +77,9 @@ CREATE TABLE IF NOT EXISTS workspaces (
     model TEXT,
     frequency INTEGER NOT NULL DEFAULT 0,
     latest_session_at DATETIME,
-    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    repo_url TEXT,
+    default_branch TEXT
 );
 CREATE TABLE IF NOT EXISTS sessions (
     id TEXT PRIMARY KEY,
@@ -104,6 +108,12 @@ CREATE INDEX IF NOT EXISTS idx_sessions_topic_id ON sessions(topic_id);
 		return err
 	}
 	if err := s.ensureColumn(ctx, "workspaces", "latest_session_at", `ALTER TABLE workspaces ADD COLUMN latest_session_at DATETIME`); err != nil {
+		return err
+	}
+	if err := s.ensureColumn(ctx, "workspaces", "repo_url", `ALTER TABLE workspaces ADD COLUMN repo_url TEXT`); err != nil {
+		return err
+	}
+	if err := s.ensureColumn(ctx, "workspaces", "default_branch", `ALTER TABLE workspaces ADD COLUMN default_branch TEXT`); err != nil {
 		return err
 	}
 	for _, col := range []struct {
@@ -167,18 +177,33 @@ func (s *Store) UpsertWorkspace(ctx context.Context, path, name string) (Workspa
 	return ws, rows > 0, err
 }
 
+func (s *Store) UpsertWorkspaceByPath(ctx context.Context, ws Workspace) (Workspace, error) {
+	_, err := s.db.ExecContext(ctx, `
+INSERT INTO workspaces(path, name, repo_url, default_branch)
+VALUES(?, ?, ?, ?)
+ON CONFLICT(path) DO UPDATE SET
+    name = excluded.name,
+    repo_url = excluded.repo_url,
+    default_branch = excluded.default_branch
+`, ws.Path, ws.Name, ws.RepoURL, ws.DefaultBranch)
+	if err != nil {
+		return Workspace{}, err
+	}
+	return s.GetWorkspaceByPath(ctx, ws.Path)
+}
+
 func (s *Store) GetWorkspace(ctx context.Context, id int64) (Workspace, error) {
-	row := s.db.QueryRowContext(ctx, `SELECT id, path, COALESCE(name,''), COALESCE(model,''), COALESCE(frequency,0), latest_session_at, created_at FROM workspaces WHERE id = ?`, id)
+	row := s.db.QueryRowContext(ctx, `SELECT id, path, COALESCE(name,''), COALESCE(model,''), COALESCE(frequency,0), latest_session_at, created_at, COALESCE(repo_url,''), COALESCE(default_branch,'') FROM workspaces WHERE id = ?`, id)
 	return scanWorkspace(row)
 }
 
 func (s *Store) GetWorkspaceByPath(ctx context.Context, path string) (Workspace, error) {
-	row := s.db.QueryRowContext(ctx, `SELECT id, path, COALESCE(name,''), COALESCE(model,''), COALESCE(frequency,0), latest_session_at, created_at FROM workspaces WHERE path = ?`, path)
+	row := s.db.QueryRowContext(ctx, `SELECT id, path, COALESCE(name,''), COALESCE(model,''), COALESCE(frequency,0), latest_session_at, created_at, COALESCE(repo_url,''), COALESCE(default_branch,'') FROM workspaces WHERE path = ?`, path)
 	return scanWorkspace(row)
 }
 
 func (s *Store) ListWorkspaces(ctx context.Context, limit, offset int) ([]Workspace, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, path, COALESCE(name,''), COALESCE(model,''), COALESCE(frequency,0), latest_session_at, created_at FROM workspaces ORDER BY (COALESCE(frequency,0) * (1.0 / (1.0 + MAX(0, CAST(julianday('now', 'localtime', 'start of day') - julianday(COALESCE(latest_session_at, created_at, 'now'), 'localtime', 'start of day') AS INTEGER))))) DESC, latest_session_at DESC, created_at DESC, path LIMIT ? OFFSET ?`, limit, offset)
+	rows, err := s.db.QueryContext(ctx, `SELECT id, path, COALESCE(name,''), COALESCE(model,''), COALESCE(frequency,0), latest_session_at, created_at, COALESCE(repo_url,''), COALESCE(default_branch,'') FROM workspaces ORDER BY (COALESCE(frequency,0) * (1.0 / (1.0 + MAX(0, CAST(julianday('now', 'localtime', 'start of day') - julianday(COALESCE(latest_session_at, created_at, 'now'), 'localtime', 'start of day') AS INTEGER))))) DESC, latest_session_at DESC, created_at DESC, path LIMIT ? OFFSET ?`, limit, offset)
 	if err != nil {
 		return nil, err
 	}
@@ -487,7 +512,7 @@ SET frequency = COALESCE((SELECT COUNT(*) FROM sessions WHERE workspace_id = wor
 
 func scanWorkspace(row interface{ Scan(dest ...any) error }) (Workspace, error) {
 	var ws Workspace
-	err := row.Scan(&ws.ID, &ws.Path, &ws.Name, &ws.Model, &ws.Frequency, &ws.LatestSessionAt, &ws.CreatedAt)
+	err := row.Scan(&ws.ID, &ws.Path, &ws.Name, &ws.Model, &ws.Frequency, &ws.LatestSessionAt, &ws.CreatedAt, &ws.RepoURL, &ws.DefaultBranch)
 	return ws, err
 }
 
