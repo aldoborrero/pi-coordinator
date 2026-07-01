@@ -77,3 +77,15 @@ func TestCredentialHelperEmitsToken(t *testing.T) {
 		t.Fatalf("helper output: %q", out)
 	}
 }
+
+func TestAssetsPassShellcheck(t *testing.T) {
+	if _, err := exec.LookPath("shellcheck"); err != nil {
+		t.Skip("shellcheck not installed")
+	}
+	for _, f := range []string{"credential-helper", "hooks/pre-push"} {
+		out, err := exec.Command("shellcheck", "-s", "sh", f).CombinedOutput()
+		if err != nil {
+			t.Fatalf("shellcheck %s: %v\n%s", f, err, out)
+		}
+	}
+}
