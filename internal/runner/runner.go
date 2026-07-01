@@ -47,6 +47,9 @@ type StartRequest struct {
 	Env                  map[string]string
 	TraceTelegramToken   string
 	TraceTelegramChatIDs []int64
+	RepoURL              string
+	BaseBranch           string
+	SessionBranch        string
 }
 
 type ModelInfo struct {
