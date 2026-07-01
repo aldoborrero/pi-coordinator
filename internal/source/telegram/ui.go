@@ -530,6 +530,7 @@ func createdTopicKeyboard(sessionID string, gitWorkspace bool, temporary bool) i
 			runRow = append(runRow,
 				inlineKeyboardButton{Text: "Worktree", CallbackData: "runworktree:" + sessionID},
 				inlineKeyboardButton{Text: "Docker", CallbackData: "rundocker:" + sessionID},
+				inlineKeyboardButton{Text: "Kubernetes", CallbackData: "runkubernetes:" + sessionID},
 			)
 		}
 	}

@@ -33,6 +33,7 @@ type App struct {
 	local  runner.Runner
 	work   runner.Runner
 	docker runner.Runner
+	k8s    runner.Runner
 	wt     *runner.WorktreeManager
 }
 
@@ -89,6 +90,23 @@ func New(cfg config.Config, paths config.Paths, logger *slog.Logger) (*App, erro
 		PluginUpdateInterval: time.Duration(cfg.PluginUpdateIntervalMinutes) * time.Minute,
 		Logger:               logger,
 	})
+	k8s := runner.NewKubernetes(runner.KubernetesOptions{
+		Binary:               "pi",
+		Image:                cfg.Runner.Kubernetes.Image,
+		Namespace:            cfg.Runner.Kubernetes.Namespace,
+		SessionDir:           k8sSessionDir(cfg, paths),
+		IdleTimeout:          cfg.Runner.Kubernetes.IdleTimeout.Duration,
+		Kubeconfig:           cfg.Runner.Kubernetes.Kubeconfig,
+		OpenShellGatewayURL:  cfg.Runner.Kubernetes.OpenShellGatewayURL,
+		OpenShellToken:       cfg.Runner.Kubernetes.OpenShellToken,
+		OpenShellInsecure:    cfg.Runner.Kubernetes.OpenShellInsecure,
+		ModelConfigRef:       cfg.Runner.Kubernetes.ModelConfigRef,
+		Plugins:              cfg.Plugins,
+		PluginAgentDir:       pluginDir,
+		PluginUpdateInterval: time.Duration(cfg.PluginUpdateIntervalMinutes) * time.Minute,
+		Logger:               logger,
+	})
+
 	return &App{
 		cfg:    &cfg,
 		paths:  paths,
@@ -98,6 +116,7 @@ func New(cfg config.Config, paths config.Paths, logger *slog.Logger) (*App, erro
 		local:  rm,
 		work:   work,
 		docker: docker,
+		k8s:    k8s,
 		wt:     runner.NewWorktreeManager(filepath.Join(paths.DataDir, "worktrees")),
 	}, nil
 }
@@ -162,10 +181,12 @@ func (a *App) SessionDirs() []string {
 		workDir = filepath.Join(a.paths.DataDir, "sessions", "worktree")
 	}
 	dockerDir := filepath.Join(a.paths.DataDir, "sessions", "docker")
+	k8sDir := k8sSessionDir(*a.cfg, a.paths)
 	return []string{
 		a.cfg.Runner.Local.SessionDir,
 		workDir,
 		dockerDir,
+		k8sDir,
 	}
 }
 
@@ -372,7 +393,7 @@ func (a *App) prepareRunner(ctx context.Context, sess store.Session, ws store.Wo
 	switch runnerType {
 	case "local":
 		return sess, a.local, nil
-	case "worktree", "docker":
+	case "worktree", "docker", "kubernetes":
 		meta, _, err := a.wt.Ensure(ctx, sess.ID, ws.Path, runner.WorktreeMeta{
 			Path:       sess.WorktreePath,
 			Branch:     sess.WorktreeBranch,
@@ -392,6 +413,9 @@ func (a *App) prepareRunner(ctx context.Context, sess store.Session, ws store.Wo
 		if runnerType == "docker" {
 			return sess, a.docker, nil
 		}
+		if runnerType == "kubernetes" {
+			return sess, a.k8s, nil
+		}
 		return sess, a.work, nil
 	default:
 		return sess, nil, nil
@@ -408,11 +432,20 @@ func runnerWorkspace(sess store.Session, ws store.Workspace) string {
 	return sess.WorktreePath
 }
 
+// k8sSessionDir resolves the Kubernetes runner's session directory,
+// defaulting to <DataDir>/sessions/kubernetes when not explicitly configured.
+func k8sSessionDir(cfg config.Config, paths config.Paths) string {
+	if cfg.Runner.Kubernetes.SessionDir != "" {
+		return cfg.Runner.Kubernetes.SessionDir
+	}
+	return filepath.Join(paths.DataDir, "sessions", "kubernetes")
+}
+
 func normalizedRunnerType(runnerType string) string {
 	switch runnerType {
 	case "", "local":
 		return "local"
-	case "worktree", "docker":
+	case "worktree", "docker", "kubernetes":
 		return runnerType
 	default:
 		return "local"

@@ -155,7 +155,7 @@ func detailContextLabel(msg *Message) string {
 
 func detailRunMode(runnerType string) string {
 	switch strings.TrimSpace(runnerType) {
-	case "worktree", "docker":
+	case "worktree", "docker", "kubernetes":
 		return runnerType
 	default:
 		return "local"
@@ -181,7 +181,7 @@ func detailSessionState(ctx context.Context, b *Bot, sessionID string) (string, 
 
 func detailEffectivePath(sess store.Session, ws store.Workspace, temporary bool) string {
 	switch detailRunMode(sess.RunnerType) {
-	case "worktree", "docker":
+	case "worktree", "docker", "kubernetes":
 		if path := strings.TrimSpace(sess.WorktreePath); path != "" {
 			return path
 		}

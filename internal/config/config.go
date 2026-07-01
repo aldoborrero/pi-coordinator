@@ -25,9 +25,10 @@ type Config struct {
 	Plugins                     []string `yaml:"plugins"`
 	PluginUpdateIntervalMinutes int      `yaml:"plugin_update_interval_minutes"`
 	Runner                      struct {
-		Local    RunnerConfig `yaml:"local"`
-		Worktree RunnerConfig `yaml:"worktree"`
-		Docker   DockerConfig `yaml:"docker"`
+		Local      RunnerConfig     `yaml:"local"`
+		Worktree   RunnerConfig     `yaml:"worktree"`
+		Docker     DockerConfig     `yaml:"docker"`
+		Kubernetes KubernetesConfig `yaml:"kubernetes"`
 	} `yaml:"runner"`
 	OpenTool    string `yaml:"open_tool"`
 	GlobalModel string `yaml:"global_model"`
@@ -42,13 +43,26 @@ type RunnerConfig struct {
 }
 
 type DockerConfig struct {
-	IdleTimeout    Duration     `yaml:"idle_timeout"`
-	Image          string       `yaml:"image"`
-	Network        string       `yaml:"network"`
-	AgentDir       string       `yaml:"agent_dir"`
-	SkillsDir      string       `yaml:"skills_dir"`
-	MountMode      string       `yaml:"mount_mode"`
-	ExtraMounts    DockerMounts `yaml:"extra_mounts"`
+	IdleTimeout Duration     `yaml:"idle_timeout"`
+	Image       string       `yaml:"image"`
+	Network     string       `yaml:"network"`
+	AgentDir    string       `yaml:"agent_dir"`
+	SkillsDir   string       `yaml:"skills_dir"`
+	MountMode   string       `yaml:"mount_mode"`
+	ExtraMounts DockerMounts `yaml:"extra_mounts"`
+}
+
+// KubernetesConfig configures the Kubernetes runner.
+type KubernetesConfig struct {
+	IdleTimeout         Duration `yaml:"idle_timeout"`
+	SessionDir          string   `yaml:"session_dir"`
+	Image               string   `yaml:"image"`
+	Namespace           string   `yaml:"namespace"`
+	Kubeconfig          string   `yaml:"kubeconfig"` // empty = in-cluster
+	OpenShellGatewayURL string   `yaml:"openshell_gateway_url"`
+	OpenShellToken      string   `yaml:"openshell_token"`
+	OpenShellInsecure   bool     `yaml:"openshell_insecure"`
+	ModelConfigRef      string   `yaml:"model_config_ref"`
 }
 
 // DockerMount describes one host directory bind-mounted into the container.
@@ -265,6 +279,7 @@ func decodeConfig(data []byte) (Config, error) {
 func normalizeConfig(cfg *Config) {
 	cfg.Runner.Local.SessionDir = ExpandPath(cfg.Runner.Local.SessionDir)
 	cfg.Runner.Worktree.SessionDir = ExpandPath(cfg.Runner.Worktree.SessionDir)
+	cfg.Runner.Kubernetes.SessionDir = ExpandPath(cfg.Runner.Kubernetes.SessionDir)
 	cfg.Runner.Docker.AgentDir = ExpandPath(cfg.Runner.Docker.AgentDir)
 	cfg.Runner.Docker.SkillsDir = ExpandPath(cfg.Runner.Docker.SkillsDir)
 	cfg.Runner.Docker.ExtraMounts = expandDockerMounts(cfg.Runner.Docker.ExtraMounts)

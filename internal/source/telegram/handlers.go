@@ -90,6 +90,7 @@ func (b *Bot) registerHandlers() {
 	b.router.Callback("runlocal:", handleRunLocal)
 	b.router.Callback("runworktree:", handleRunWorktree)
 	b.router.Callback("rundocker:", handleRunDocker)
+	b.router.Callback("runkubernetes:", handleRunKubernetes)
 	b.router.Callback("s:", handleSessionCallback)
 	b.router.Callback("sp:", handleSessionPage)
 	b.router.Callback("sessions:", handleSessionsList)
@@ -1305,6 +1306,10 @@ func handleRunDocker(ctx context.Context, b *Bot, update Update) {
 	handleRunMode(ctx, b, update, "docker")
 }
 
+func handleRunKubernetes(ctx context.Context, b *Bot, update Update) {
+	handleRunMode(ctx, b, update, "kubernetes")
+}
+
 func handleSessionCallback(ctx context.Context, b *Bot, update Update) {
 	q := update.CallbackQuery
 	sid := strings.TrimPrefix(q.Data, "s:")
@@ -1579,15 +1584,6 @@ func startTemporaryTask(ctx context.Context, b *Bot, chat Chat, userID int64, pr
 func handleRunMode(ctx context.Context, b *Bot, update Update, runnerType string) {
 	q := update.CallbackQuery
 	sessionID := strings.TrimPrefix(q.Data, "run"+runnerType+":")
-	if runnerType == "local" {
-		sessionID = strings.TrimPrefix(q.Data, "runlocal:")
-	}
-	if runnerType == "worktree" {
-		sessionID = strings.TrimPrefix(q.Data, "runworktree:")
-	}
-	if runnerType == "docker" {
-		sessionID = strings.TrimPrefix(q.Data, "rundocker:")
-	}
 	p, ok := b.getPending(q.From.ID)
 	if !ok || p.Kind != "await_run_mode" || p.SessionID != sessionID {
 		b.send(q.Message.Chat.ID, "Run request expired. Send the task again with /new.", nil)
@@ -1610,7 +1606,7 @@ func handleRunMode(ctx context.Context, b *Bot, update Update, runnerType string
 			return
 		}
 	} else if runnerType != "local" && !b.app.IsGitWorkspace(ctx, ws) {
-		b.send(q.Message.Chat.ID, "Worktree and Docker modes require a Git workspace with at least one commit.", nil)
+		b.send(q.Message.Chat.ID, "Worktree, Docker, and Kubernetes modes require a Git workspace with at least one commit.", nil)
 		return
 	}
 	chat := Chat{ID: p.TaskChatID, Type: p.TaskChatType}

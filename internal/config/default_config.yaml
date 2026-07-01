@@ -27,6 +27,16 @@ runner:
       - "~/.config"           # maps host ~/.config -> container ~/.config (ro)
       # - host: "~/scratch"   # maps host ~/scratch -> container ~/scratch
       #   mode: "rw"
+  kubernetes:
+    idle_timeout: 5m
+    session_dir: ""
+    image: "pi-agent:latest"
+    namespace: "default"
+    kubeconfig: ""
+    openshell_gateway_url: ""
+    openshell_token: ""
+    openshell_insecure: false
+    model_config_ref: ""
 
 open_tool: "iterm2"
 global_model: ""

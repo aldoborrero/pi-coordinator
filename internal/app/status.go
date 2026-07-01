@@ -27,6 +27,7 @@ func (a *App) ListActiveSessions(ctx context.Context) ([]ActiveSession, error) {
 		{runnerType: "local", runner: a.local},
 		{runnerType: "worktree", runner: a.work},
 		{runnerType: "docker", runner: a.docker},
+		{runnerType: "kubernetes", runner: a.k8s},
 	} {
 		for _, proc := range item.runner.ActiveProcesses() {
 			active := ActiveSession{Process: proc, RunnerType: item.runnerType}
@@ -62,12 +63,14 @@ func (a *App) StopActiveSession(ctx context.Context, sessionID string) error {
 			return a.work.StopSession(ctx, sessionID)
 		case "docker":
 			return a.docker.StopSession(ctx, sessionID)
+		case "kubernetes":
+			return a.k8s.StopSession(ctx, sessionID)
 		default:
 			return a.local.StopSession(ctx, sessionID)
 		}
 	}
 	var firstErr error
-	for _, r := range []runner.Runner{a.local, a.work, a.docker} {
+	for _, r := range []runner.Runner{a.local, a.work, a.docker, a.k8s} {
 		if err := r.StopSession(ctx, sessionID); err == nil {
 			return nil
 		} else if err != runner.ErrSessionNotActive && firstErr == nil {

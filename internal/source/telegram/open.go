@@ -17,7 +17,7 @@ func sessionOpenPath(sess store.Session, ws store.Workspace) (path string, label
 			return "", "", fmt.Errorf("workspace path is empty")
 		}
 		return ws.Path, "workspace", nil
-	case "worktree", "docker":
+	case "worktree", "docker", "kubernetes":
 		if sess.WorktreePath == "" {
 			return "", "", fmt.Errorf("%s session has no worktree path", sess.RunnerType)
 		}
