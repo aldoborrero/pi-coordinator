@@ -7,6 +7,11 @@ import (
 
 var refUnsafe = regexp.MustCompile(`[^a-zA-Z0-9._-]+`)
 
+// needsClone reports whether a sandbox workspace needs to be cloned.
+// probe is the trimmed stdout of a .git presence check: "present" means skip,
+// anything else (empty, whitespace, error output) means clone is required.
+func needsClone(probe string) bool { return strings.TrimSpace(probe) != "present" }
+
 // SessionBranchName derives a valid git ref "pico/<sanitized-id>".
 func SessionBranchName(sessionID string) string {
 	s := strings.ToLower(strings.TrimSpace(sessionID))

@@ -13,6 +13,7 @@ import (
 
 	openshellv1 "github.com/kagent-dev/kagent/go/api/openshell/gen/openshellv1"
 	"github.com/kagent-dev/kagent/go/api/v1alpha2"
+	pipico "github.com/xiaot/pi-coordinator/extensions/pi-pico"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/credentials/insecure"
@@ -169,11 +170,17 @@ func (a *agentharnessProvisioner) Provision(ctx context.Context, req StartReques
 		return nil, fmt.Errorf("kubernetes: AgentHarness %s has no connection endpoint", ahName)
 	}
 
-	// 4. Set up stdin/stdout pipes for the gRPC stream.
+	// 4. Clone and configure the session workspace inside the sandbox (no-op for
+	//    non-cloud sessions and resumes where the workspace already exists).
+	if err := a.provisionWorkspace(ctx, sbID, req); err != nil {
+		return nil, fmt.Errorf("kubernetes: provision workspace: %w", err)
+	}
+
+	// 5. Set up stdin/stdout pipes for the gRPC stream.
 	stdinR, stdinW := io.Pipe()
 	stdoutR, stdoutW := io.Pipe()
 
-	// 5. Dial OpenShell and exec pi via interactive streaming RPC.
+	// 6. Dial OpenShell and exec pi via interactive streaming RPC.
 	osClient, err := a.dialOpenShell(ctx)
 	if err != nil {
 		stdinR.Close()
@@ -197,7 +204,9 @@ func (a *agentharnessProvisioner) Provision(ctx context.Context, req StartReques
 		Command:   []string{containerShell, "-c", cmdStr},
 		Workdir:   req.Workspace,
 	}
-	if req.Workspace == "" {
+	if req.RepoURL != "" {
+		startReq.Workdir = a.cfg.gitCloneDir
+	} else if req.Workspace == "" {
 		startReq.Workdir = fallbackWorkdir
 	}
 	if err := stream.Send(&openshellv1.ExecSandboxInput{
@@ -255,6 +264,44 @@ func (a *agentharnessProvisioner) Provision(ctx context.Context, req StartReques
 		Stdout: stdoutR,
 		cancel: streamCancel,
 	}, nil
+}
+
+// provisionWorkspace clones the session's repo into the sandbox and installs the
+// transparent-git assets (credential helper + pre-push hook + git config). It is a
+// no-op for non-cloud sessions and skips cloning on resume (existing .git).
+func (a *agentharnessProvisioner) provisionWorkspace(ctx context.Context, sbID string, req StartRequest) error {
+	if a.cfg.gitToken == "" || req.RepoURL == "" {
+		return nil // not a cloud session
+	}
+	cloneDir := a.cfg.gitCloneDir
+	// resume probe: skip clone if the workspace already has a .git
+	probe, _ := a.execOnce(ctx, sbID, "", []string{"sh", "-c", `[ -d "` + cloneDir + `/.git" ] && echo present || true`}, nil)
+	if !needsClone(probe.stdout) {
+		if a.cfg.logger != nil {
+			a.cfg.logger.Info("kubernetes: workspace already provisioned, skipping clone", "session", req.SessionID)
+		}
+		return nil
+	}
+	steps := BuildProvisionSteps(ProvisionInput{
+		RepoURL:          req.RepoURL,
+		BaseBranch:       req.BaseBranch,
+		SessionBranch:    req.SessionBranch,
+		CloneDir:         cloneDir,
+		UserName:         a.cfg.gitUserName,
+		UserEmail:        a.cfg.gitUserEmail,
+		Token:            a.cfg.gitToken,
+		CredentialHelper: pipico.CredentialHelperScript(),
+		PrePushHook:      pipico.PrePushHookScript(),
+	})
+	for _, step := range steps {
+		if _, err := a.execOnce(ctx, sbID, "", step.Argv, step.Stdin); err != nil {
+			return fmt.Errorf("provision %s: %w", step.Name, err)
+		}
+	}
+	if a.cfg.logger != nil {
+		a.cfg.logger.Info("kubernetes: workspace provisioned", "session", req.SessionID, "branch", req.SessionBranch)
+	}
+	return nil
 }
 
 func (a *agentharnessProvisioner) Deprovision(ctx context.Context, handleID string) error {

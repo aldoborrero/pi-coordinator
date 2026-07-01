@@ -39,6 +39,18 @@ func mustNotContain(t *testing.T, haystack, needle string) {
 	}
 }
 
+func TestNeedsClone(t *testing.T) {
+	if needsClone("present") {
+		t.Fatal("existing .git should skip clone")
+	}
+	if !needsClone("") {
+		t.Fatal("missing .git should clone")
+	}
+	if !needsClone("  \n") {
+		t.Fatal("whitespace probe should clone")
+	}
+}
+
 func TestBuildProvisionSteps(t *testing.T) {
 	in := ProvisionInput{
 		RepoURL: "https://github.com/acme/demo.git", BaseBranch: "main",
