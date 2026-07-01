@@ -35,6 +35,32 @@ func runHelper(script, tokenFile, gitQuery string) (string, error) {
 	return string(out), err
 }
 
+func TestPrePushRejectsBaseBranch(t *testing.T) {
+	if _, err := exec.LookPath("sh"); err != nil {
+		t.Skip("no sh")
+	}
+	zero := "0000000000000000000000000000000000000000"
+	run := func(remoteRef, base string) error {
+		dir := t.TempDir()
+		hookPath := dir + "/pre-push"
+		writeFile(t, hookPath, PrePushHookScript())
+		if err := os.Chmod(hookPath, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.Command(hookPath, "origin", "https://github.com/acme/demo.git")
+		// pushing an existing local sha to remoteRef; remote_sha = zero (new branch, fast-forward ok)
+		cmd.Stdin = strings.NewReader("refs/heads/x deadbeef " + remoteRef + " " + zero + "\n")
+		cmd.Env = append(os.Environ(), "PICO_BASE_BRANCH="+base)
+		return cmd.Run()
+	}
+	if err := run("refs/heads/main", "main"); err == nil {
+		t.Fatalf("expected rejection pushing to base branch 'main'")
+	}
+	if err := run("refs/heads/pico/abc", "main"); err != nil {
+		t.Fatalf("feature-branch push should be allowed: %v", err)
+	}
+}
+
 func TestCredentialHelperEmitsToken(t *testing.T) {
 	if _, err := exec.LookPath("sh"); err != nil {
 		t.Skip("no sh")
