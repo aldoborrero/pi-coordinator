@@ -37,6 +37,12 @@ runner:
     openshell_token: ""
     openshell_insecure: false
     model_config_ref: ""
+    git:
+      token_file: ""
+      user_name: "pico-bot"
+      user_email: "pico-bot@users.noreply.github.com"
+      clone_dir: "/sandbox/workspace"
+    workspaces: []
 
 open_tool: "iterm2"
 global_model: ""

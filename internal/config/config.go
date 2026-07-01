@@ -54,15 +54,32 @@ type DockerConfig struct {
 
 // KubernetesConfig configures the Kubernetes runner.
 type KubernetesConfig struct {
-	IdleTimeout         Duration `yaml:"idle_timeout"`
-	SessionDir          string   `yaml:"session_dir"`
-	Image               string   `yaml:"image"`
-	Namespace           string   `yaml:"namespace"`
-	Kubeconfig          string   `yaml:"kubeconfig"` // empty = in-cluster
-	OpenShellGatewayURL string   `yaml:"openshell_gateway_url"`
-	OpenShellToken      string   `yaml:"openshell_token"`
-	OpenShellInsecure   bool     `yaml:"openshell_insecure"`
-	ModelConfigRef      string   `yaml:"model_config_ref"`
+	IdleTimeout         Duration            `yaml:"idle_timeout"`
+	SessionDir          string              `yaml:"session_dir"`
+	Image               string              `yaml:"image"`
+	Namespace           string              `yaml:"namespace"`
+	Kubeconfig          string              `yaml:"kubeconfig"` // empty = in-cluster
+	OpenShellGatewayURL string              `yaml:"openshell_gateway_url"`
+	OpenShellToken      string              `yaml:"openshell_token"`
+	OpenShellInsecure   bool                `yaml:"openshell_insecure"`
+	ModelConfigRef      string              `yaml:"model_config_ref"`
+	Git                 KubernetesGitConfig `yaml:"git"`
+	Workspaces          []WorkspaceMapping  `yaml:"workspaces"`
+}
+
+// KubernetesGitConfig holds credentials and paths for git operations in the Kubernetes runner.
+type KubernetesGitConfig struct {
+	TokenFile string `yaml:"token_file"`
+	UserName  string `yaml:"user_name"`
+	UserEmail string `yaml:"user_email"`
+	CloneDir  string `yaml:"clone_dir"`
+}
+
+// WorkspaceMapping associates a named workspace with a remote git repository.
+type WorkspaceMapping struct {
+	Name          string `yaml:"name"`
+	Repo          string `yaml:"repo"`
+	DefaultBranch string `yaml:"default_branch"`
 }
 
 // DockerMount describes one host directory bind-mounted into the container.

@@ -73,6 +73,33 @@ runner:
 	}
 }
 
+func TestKubernetesGitConfigParses(t *testing.T) {
+	raw := []byte(`
+runner:
+  kubernetes:
+    git:
+      token_file: /run/secrets/git-token
+      user_name: pico-bot
+      user_email: pico-bot@users.noreply.github.com
+      clone_dir: /sandbox/workspace
+    workspaces:
+      - name: demo
+        repo: https://github.com/acme/demo.git
+        default_branch: main
+`)
+	cfg, err := decodeConfig(raw)
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	g := cfg.Runner.Kubernetes.Git
+	if g.TokenFile != "/run/secrets/git-token" || g.CloneDir != "/sandbox/workspace" {
+		t.Fatalf("git config not parsed: %+v", g)
+	}
+	if len(cfg.Runner.Kubernetes.Workspaces) != 1 || cfg.Runner.Kubernetes.Workspaces[0].Repo != "https://github.com/acme/demo.git" {
+		t.Fatalf("workspaces not parsed: %+v", cfg.Runner.Kubernetes.Workspaces)
+	}
+}
+
 func TestDockerExtraMountsRejectInvalidMode(t *testing.T) {
 	var cfg Config
 	data := []byte(`telegram:
