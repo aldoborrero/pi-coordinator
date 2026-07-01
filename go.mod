@@ -79,4 +79,4 @@ require (
 	sigs.k8s.io/yaml v1.6.0 // indirect
 )
 
-replace github.com/kagent-dev/kagent/go => ../../.scratch/kagent/go
+replace github.com/kagent-dev/kagent/go => github.com/aldoborrero/kagent/go v0.0.0-20260626105440-a27aa8922911
