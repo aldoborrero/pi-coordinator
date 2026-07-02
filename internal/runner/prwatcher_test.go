@@ -40,6 +40,31 @@ func TestBuildCreatePRRequest(t *testing.T) {
 	}
 }
 
+// TestCreatePRCreated verifies that a 201 response causes createPR to return the html_url.
+func TestCreatePRCreated(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusCreated)
+		_, _ = w.Write([]byte(`{"html_url":"https://github.com/acme/demo/pull/7","number":7}`))
+	}))
+	defer srv.Close()
+
+	req, err := http.NewRequest(http.MethodPost, srv.URL+"/repos/acme/demo/pulls", strings.NewReader(`{}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	prURL, alreadyExists, err := createPR(context.Background(), srv.Client(), req)
+	if err != nil {
+		t.Fatalf("201 should succeed, got: %v", err)
+	}
+	if alreadyExists {
+		t.Fatal("expected alreadyExists=false for 201")
+	}
+	if prURL != "https://github.com/acme/demo/pull/7" {
+		t.Fatalf("unexpected prURL: %q", prURL)
+	}
+}
+
+// TestCreatePRAlreadyExists verifies that a 422 response sets alreadyExists=true with no error.
 func TestCreatePRAlreadyExists(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusUnprocessableEntity) // 422: PR already exists
@@ -51,12 +76,16 @@ func TestCreatePRAlreadyExists(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	err = createPR(context.Background(), srv.Client(), req)
+	_, alreadyExists, err := createPR(context.Background(), srv.Client(), req)
 	if err != nil {
-		t.Fatalf("422 (already exists) should be success, got: %v", err)
+		t.Fatalf("422 (already exists) should not error, got: %v", err)
+	}
+	if !alreadyExists {
+		t.Fatal("expected alreadyExists=true for 422")
 	}
 }
 
+// TestCreatePRServerErrorFails verifies that a 500 response is returned as an error.
 func TestCreatePRServerErrorFails(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusInternalServerError)
@@ -68,7 +97,7 @@ func TestCreatePRServerErrorFails(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	err = createPR(context.Background(), srv.Client(), req)
+	_, _, err = createPR(context.Background(), srv.Client(), req)
 	if err == nil {
 		t.Fatal("expected error for 500 response, got nil")
 	}

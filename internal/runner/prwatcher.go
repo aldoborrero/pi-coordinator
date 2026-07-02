@@ -6,12 +6,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"log/slog"
 	"net/http"
 	"net/url"
-	"os/exec"
 	"strings"
-	"time"
 )
 
 // parseOwnerRepo extracts the owner and repository name from a GitHub HTTPS URL.
@@ -69,84 +66,101 @@ func buildCreatePRRequest(repoURL, head, base, token, title, body string) (*http
 	return req, nil
 }
 
-// createPR executes the HTTP request using client, treating 2xx and 422 (PR already
-// exists) as success. Any other status code is returned as an error.
-func createPR(ctx context.Context, client *http.Client, req *http.Request) error {
+// createPR executes the HTTP request using client.
+// On 2xx it parses the response JSON for html_url and returns (url, false, nil).
+// On 422 (PR already exists) it returns ("", true, nil).
+// Any other status is returned as an error.
+func createPR(ctx context.Context, client *http.Client, req *http.Request) (prURL string, alreadyExists bool, err error) {
 	resp, err := client.Do(req.WithContext(ctx))
 	if err != nil {
-		return fmt.Errorf("prwatcher: createPR request: %w", err)
+		return "", false, fmt.Errorf("prwatcher: createPR request: %w", err)
 	}
 	defer func() { _, _ = io.Copy(io.Discard, resp.Body); resp.Body.Close() }()
 
-	if resp.StatusCode/100 == 2 || resp.StatusCode == http.StatusUnprocessableEntity {
-		return nil
+	if resp.StatusCode == http.StatusUnprocessableEntity {
+		return "", true, nil
+	}
+
+	if resp.StatusCode/100 == 2 {
+		var result struct {
+			HTMLURL string `json:"html_url"`
+		}
+		if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+			return "", false, fmt.Errorf("prwatcher: createPR decode response: %w", err)
+		}
+		return result.HTMLURL, false, nil
 	}
 
 	snippet := make([]byte, 256)
 	n, _ := resp.Body.Read(snippet)
-	return fmt.Errorf("prwatcher: createPR unexpected status %d: %s", resp.StatusCode, snippet[:n])
+	return "", false, fmt.Errorf("prwatcher: createPR unexpected status %d: %s", resp.StatusCode, snippet[:n])
 }
 
-// WatchAndOpenPR polls the remote for sessionBranch and opens a GitHub PR once the branch appears.
-// It should be started as a goroutine and respects ctx cancellation.
-// Push detection is by polling (simplest and robust; see plan open question).
-func WatchAndOpenPR(ctx context.Context, repoURL, sessionBranch, baseBranch, token, title, body string, logger *slog.Logger) {
-	logger.Info("prwatcher started; polling remote for session branch (push detection is by polling)",
-		"branch", sessionBranch,
-		"repo", repoURL,
-	)
+// lookupExistingPR fetches the first open PR for the given head branch and returns its html_url.
+// Returns ("", nil) if no open PR is found. The fallback URL is returned by the caller.
+func lookupExistingPR(ctx context.Context, client *http.Client, owner, repo, head, token string) (string, error) {
+	apiURL := fmt.Sprintf("https://api.github.com/repos/%s/%s/pulls?head=%s:%s&state=open", owner, repo, owner, head)
+	req, err := http.NewRequest(http.MethodGet, apiURL, nil)
+	if err != nil {
+		return "", fmt.Errorf("prwatcher: build lookup request: %w", err)
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Accept", "application/vnd.github+json")
 
+	resp, err := client.Do(req.WithContext(ctx))
+	if err != nil {
+		return "", fmt.Errorf("prwatcher: lookup PR request: %w", err)
+	}
+	defer func() { _, _ = io.Copy(io.Discard, resp.Body); resp.Body.Close() }()
+
+	if resp.StatusCode/100 != 2 {
+		snippet := make([]byte, 256)
+		n, _ := resp.Body.Read(snippet)
+		return "", fmt.Errorf("prwatcher: lookup PR unexpected status %d: %s", resp.StatusCode, snippet[:n])
+	}
+
+	var prs []struct {
+		HTMLURL string `json:"html_url"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&prs); err != nil {
+		return "", fmt.Errorf("prwatcher: lookup PR decode response: %w", err)
+	}
+	if len(prs) == 0 {
+		return "", nil
+	}
+	return prs[0].HTMLURL, nil
+}
+
+// OpenPR creates a GitHub pull request for head->base and returns its URL.
+// If a PR already exists for head, it looks up and returns the existing PR's URL.
+func OpenPR(ctx context.Context, client *http.Client, repoURL, head, base, token, title, body string) (string, error) {
 	owner, repo, err := parseOwnerRepo(repoURL)
 	if err != nil {
-		logger.Error("prwatcher: invalid repo URL", "err", err)
-		return
+		return "", err
 	}
 
-	// Build authenticated remote URL for ls-remote. The token is only used in
-	// the local git command; it is NOT logged and does not enter the sandbox.
-	authURL := fmt.Sprintf("https://x-access-token:%s@github.com/%s/%s.git", token, owner, repo)
-
-	const pollInterval = 10 * time.Second
-	const maxWait = 30 * time.Minute
-
-	deadline := time.Now().Add(maxWait)
-	ticker := time.NewTicker(pollInterval)
-	defer ticker.Stop()
-
-	for {
-		select {
-		case <-ctx.Done():
-			logger.Info("prwatcher: context cancelled, stopping", "branch", sessionBranch)
-			return
-		case t := <-ticker.C:
-			if t.After(deadline) {
-				logger.Error("prwatcher: timed out waiting for session branch to appear", "branch", sessionBranch)
-				return
-			}
-
-			out, err := exec.CommandContext(ctx, "git", "ls-remote", "--heads", authURL, sessionBranch).Output()
-			if err != nil {
-				// ls-remote failures are transient; keep polling.
-				logger.Warn("prwatcher: ls-remote error (will retry)", "err", err)
-				continue
-			}
-			if strings.TrimSpace(string(out)) == "" {
-				// Branch not yet visible on remote.
-				continue
-			}
-
-			logger.Info("prwatcher: session branch detected, opening PR", "branch", sessionBranch)
-			req, err := buildCreatePRRequest(repoURL, sessionBranch, baseBranch, token, title, body)
-			if err != nil {
-				logger.Error("prwatcher: failed to build PR request", "err", err)
-				return
-			}
-			if err := createPR(ctx, http.DefaultClient, req); err != nil {
-				logger.Error("prwatcher: failed to create PR", "err", err)
-			} else {
-				logger.Info("prwatcher: PR opened (or already existed)", "branch", sessionBranch)
-			}
-			return
-		}
+	req, err := buildCreatePRRequest(repoURL, head, base, token, title, body)
+	if err != nil {
+		return "", err
 	}
+
+	prURL, alreadyExists, err := createPR(ctx, client, req)
+	if err != nil {
+		return "", err
+	}
+
+	if !alreadyExists {
+		return prURL, nil
+	}
+
+	// PR already exists — look it up.
+	existing, err := lookupExistingPR(ctx, client, owner, repo, head, token)
+	if err != nil {
+		return "", err
+	}
+	if existing == "" {
+		// Lookup yielded nothing; return the list page as a non-fatal fallback.
+		return fmt.Sprintf("https://github.com/%s/%s/pulls", owner, repo), nil
+	}
+	return existing, nil
 }
