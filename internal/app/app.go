@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -459,7 +460,24 @@ func (a *App) OpenSessionPR(ctx context.Context, sess store.Session) (string, er
 		title = sess.SessionBranch
 	}
 	body := fmt.Sprintf("Opened by pico for session `%s`.\nBranch `%s` → `%s`.", sess.ID, sess.SessionBranch, sess.BaseBranch)
+	if link := picoSessionLink(a.cfg.Telegram.GroupChatID, sess.TopicID); link != "" {
+		body += "\n\nSession: " + link
+	}
 	return runner.OpenPR(ctx, http.DefaultClient, sess.RepoURL, sess.SessionBranch, sess.BaseBranch, token, title, body)
+}
+
+// picoSessionLink builds a Telegram deep link to the session's forum topic, so a
+// PR reviewer can jump back to the run that produced it. Returns "" when the topic
+// is unknown. Mirrors the telegram package's topicURL (that package imports app,
+// so the logic is duplicated here to avoid an import cycle).
+func picoSessionLink(groupChatID int64, topicID int) string {
+	if groupChatID == 0 || topicID == 0 {
+		return ""
+	}
+	chatID := strconv.FormatInt(groupChatID, 10)
+	chatID = strings.TrimPrefix(chatID, "-")
+	chatID = strings.TrimPrefix(chatID, "100")
+	return "https://t.me/c/" + chatID + "/" + strconv.Itoa(topicID)
 }
 
 func (a *App) HasDirtyChanges(ctx context.Context, ws store.Workspace) bool {

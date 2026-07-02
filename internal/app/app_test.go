@@ -142,3 +142,16 @@ func TestSeedKubernetesWorkspaces(t *testing.T) {
 		t.Fatalf("not seeded: %+v", got)
 	}
 }
+
+func TestPicoSessionLink(t *testing.T) {
+	// -1001234567890 is a typical supergroup id: strip leading '-' then '100'.
+	if got := picoSessionLink(-1001234567890, 42); got != "https://t.me/c/1234567890/42" {
+		t.Fatalf("picoSessionLink = %q", got)
+	}
+	if got := picoSessionLink(0, 42); got != "" {
+		t.Fatalf("no group => empty, got %q", got)
+	}
+	if got := picoSessionLink(-1001234567890, 0); got != "" {
+		t.Fatalf("no topic => empty, got %q", got)
+	}
+}
