@@ -65,6 +65,11 @@ type KubernetesConfig struct {
 	ModelConfigRef      string              `yaml:"model_config_ref"`
 	Git                 KubernetesGitConfig `yaml:"git"`
 	Workspaces          []WorkspaceMapping  `yaml:"workspaces"`
+	// AllowedDomains are extra egress hosts added to the sandbox network policy,
+	// beyond the built-in model-provider domains. Set these to reach model
+	// providers whose host can't be derived from the model prefix (e.g. Azure
+	// OpenAI endpoints, Ollama hosts, OpenRouter/Groq via OpenAI-compatible).
+	AllowedDomains []string `yaml:"allowed_domains"`
 }
 
 // KubernetesGitConfig holds credentials and paths for git operations in the Kubernetes runner.

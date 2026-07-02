@@ -45,6 +45,9 @@ type provisionerConfig struct {
 	gitUserName  string
 	gitUserEmail string
 	gitCloneDir  string
+	// allowedDomains are extra sandbox egress hosts beyond the built-in model
+	// provider domains (e.g. Azure/Ollama/OpenRouter/Groq endpoints).
+	allowedDomains []string
 }
 
 // agentharnessProvisioner creates kagent AgentHarness CRDs and communicates
@@ -463,12 +466,16 @@ func (a *agentharnessProvisioner) buildAgentHarnessSpec(req StartRequest, name s
 	if req.Model != "" {
 		provider, _, _ := strings.Cut(req.Model, "/")
 		provider = strings.TrimSpace(provider)
-		domain, ok := providerAPIDomains[provider]
-		if !ok {
-			return nil, fmt.Errorf("kubernetes: unknown model provider %q — no API egress domain configured; supported: %v", provider, providerAPIDomainList())
+		if domain, ok := providerAPIDomains[provider]; ok {
+			allowedDomains = append(allowedDomains, domain)
+		} else if len(a.cfg.allowedDomains) == 0 {
+			// No built-in domain and no operator-configured egress: fail clearly.
+			return nil, fmt.Errorf("kubernetes: unknown model provider %q — no API egress domain configured; either use a built-in provider (%v) or set runner.kubernetes.allowed_domains", provider, providerAPIDomainList())
 		}
-		allowedDomains = append(allowedDomains, domain)
 	}
+	// Merge operator-configured extra egress hosts (Azure/Ollama/OpenRouter/Groq,
+	// or any host not derivable from the model prefix). Deduplicated.
+	allowedDomains = dedupeStrings(append(allowedDomains, a.cfg.allowedDomains...))
 
 	return &v1alpha2.AgentHarness{
 		ObjectMeta: metav1.ObjectMeta{

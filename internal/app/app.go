@@ -116,6 +116,7 @@ func New(cfg config.Config, paths config.Paths, logger *slog.Logger) (*App, erro
 		GitUserName:          cfg.Runner.Kubernetes.Git.UserName,
 		GitUserEmail:         cfg.Runner.Kubernetes.Git.UserEmail,
 		GitCloneDir:          cfg.Runner.Kubernetes.Git.CloneDir,
+		AllowedDomains:       cfg.Runner.Kubernetes.AllowedDomains,
 	})
 
 	app := &App{

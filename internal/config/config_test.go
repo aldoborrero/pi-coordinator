@@ -117,3 +117,15 @@ runner:
 		t.Fatalf("expected invalid mode error, got %v", err)
 	}
 }
+
+func TestKubernetesAllowedDomainsParses(t *testing.T) {
+	raw := []byte("runner:\n  kubernetes:\n    allowed_domains:\n      - api.groq.com\n      - openrouter.ai\n")
+	cfg, err := decodeConfig(raw)
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	got := cfg.Runner.Kubernetes.AllowedDomains
+	if len(got) != 2 || got[0] != "api.groq.com" || got[1] != "openrouter.ai" {
+		t.Fatalf("allowed_domains not parsed: %+v", got)
+	}
+}

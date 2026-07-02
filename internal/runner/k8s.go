@@ -42,6 +42,10 @@ type KubernetesOptions struct {
 	GitUserName  string
 	GitUserEmail string
 	GitCloneDir  string
+
+	// AllowedDomains are extra sandbox egress hosts beyond the built-in
+	// model-provider domains (e.g. Azure/Ollama/OpenRouter/Groq endpoints).
+	AllowedDomains []string
 }
 
 // Kubernetes drives pi sessions by provisioning kagent AgentHarness sandboxes
@@ -182,6 +186,7 @@ func NewKubernetes(opts KubernetesOptions) *Kubernetes {
 		gitUserName:         opts.GitUserName,
 		gitUserEmail:        opts.GitUserEmail,
 		gitCloneDir:         cmpOrDefault(opts.GitCloneDir, "/sandbox/workspace"),
+		allowedDomains:      opts.AllowedDomains,
 	})
 
 	return &Kubernetes{

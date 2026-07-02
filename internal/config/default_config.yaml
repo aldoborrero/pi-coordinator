@@ -43,6 +43,10 @@ runner:
       user_email: "pico-bot@users.noreply.github.com"
       clone_dir: "/sandbox/workspace"
     workspaces: []
+    # Extra egress hosts for the sandbox, beyond the built-in model-provider
+    # domains. Use for providers whose host isn't derivable from the model prefix
+    # (Azure OpenAI endpoints, Ollama hosts, OpenRouter/Groq, etc.).
+    allowed_domains: []
 
 open_tool: "iterm2"
 global_model: ""

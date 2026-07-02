@@ -43,6 +43,24 @@ func preflightRemote(ctx context.Context, repoURL, baseBranch, token string) err
 	return nil
 }
 
+// dedupeStrings returns in with duplicates and empty entries removed, preserving
+// first-seen order.
+func dedupeStrings(in []string) []string {
+	seen := make(map[string]struct{}, len(in))
+	out := in[:0:0]
+	for _, s := range in {
+		if s == "" {
+			continue
+		}
+		if _, ok := seen[s]; ok {
+			continue
+		}
+		seen[s] = struct{}{}
+		out = append(out, s)
+	}
+	return out
+}
+
 // needsClone reports whether a sandbox workspace needs to be cloned.
 // probe is the trimmed stdout of a .git presence check: "present" means skip,
 // anything else (empty, whitespace, error output) means clone is required.
