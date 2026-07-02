@@ -96,3 +96,18 @@ func TestPreflightArgs(t *testing.T) {
 		t.Fatalf("empty base branch should not add a refs/heads filter")
 	}
 }
+
+func TestTokenRefreshStep(t *testing.T) {
+	s := tokenRefreshStep("ghs_new")
+	// token delivered via stdin, never in argv
+	if string(s.Stdin) != "ghs_new" {
+		t.Fatalf("token must be in Stdin, got %q", s.Stdin)
+	}
+	joined := strings.Join(s.Argv, " ")
+	if strings.Contains(joined, "ghs_new") {
+		t.Fatalf("token must not appear in argv: %q", joined)
+	}
+	if !strings.Contains(joined, "/sandbox/.pico/token") {
+		t.Fatalf("expected token file path in argv: %q", joined)
+	}
+}

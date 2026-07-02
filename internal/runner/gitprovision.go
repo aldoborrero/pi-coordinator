@@ -93,35 +93,44 @@ type ProvisionInput struct {
 	CredentialHelper, PrePushHook                string
 }
 
+const (
+	picoDir            = "/sandbox/.pico"
+	picoTokenFile      = picoDir + "/token"
+	picoCredHelperFile = picoDir + "/credential-helper"
+	picoHooksDir       = picoDir + "/hooks"
+)
+
+// writeSandboxFileStep writes body (delivered via stdin) to path with the given
+// mode. Content arrives on stdin so secrets/script bodies never appear in the argv.
+func writeSandboxFileStep(name, path, mode string, body []byte) ProvisionStep {
+	return ProvisionStep{
+		Name:  name,
+		Stdin: body,
+		Argv:  []string{"sh", "-c", `umask 077; mkdir -p "$(dirname "$1")" && cat > "$1" && chmod "$2" "$1"`, "sh", path, mode},
+	}
+}
+
+// tokenRefreshStep rewrites just the sandbox token file. Used on resume to refresh
+// a possibly-rotated token without re-cloning.
+func tokenRefreshStep(token string) ProvisionStep {
+	return writeSandboxFileStep("refresh-token", picoTokenFile, "0600", []byte(token))
+}
+
 // BuildProvisionSteps returns the ordered exec steps that provision the workspace.
 func BuildProvisionSteps(in ProvisionInput) []ProvisionStep {
-	const pico = "/sandbox/.pico"
-	helper := pico + "/credential-helper"
-	hooks := pico + "/hooks"
-	tokenFile := pico + "/token"
-
-	// writeFile: create parent dir, write stdin to $1, chmod. Body arrives on
-	// stdin so secrets/script contents never appear in the argv.
-	writeFile := func(name, path, mode string, body []byte) ProvisionStep {
-		return ProvisionStep{
-			Name:  name,
-			Stdin: body,
-			Argv:  []string{"sh", "-c", `umask 077; mkdir -p "$(dirname "$1")" && cat > "$1" && chmod "$2" "$1"`, "sh", path, mode},
-		}
-	}
 	gitCfg := func(name string, args ...string) ProvisionStep {
 		return ProvisionStep{Name: name, Argv: append([]string{"git", "-C", in.CloneDir, "config"}, args...)}
 	}
 
 	return []ProvisionStep{
-		writeFile("write-helper", helper, "0700", []byte(in.CredentialHelper)),
-		writeFile("write-hook", hooks+"/pre-push", "0700", []byte(in.PrePushHook)),
-		writeFile("write-token", tokenFile, "0600", []byte(in.Token)),
+		writeSandboxFileStep("write-helper", picoCredHelperFile, "0700", []byte(in.CredentialHelper)),
+		writeSandboxFileStep("write-hook", picoHooksDir+"/pre-push", "0700", []byte(in.PrePushHook)),
+		writeSandboxFileStep("write-token", picoTokenFile, "0600", []byte(in.Token)),
 		{Name: "clone", Argv: []string{"sh", "-c",
 			`PICO_GIT_TOKEN_FILE="$1" git -c credential.helper="$2" clone --branch "$3" -- "$4" "$5"`,
-			"sh", tokenFile, helper, in.BaseBranch, in.RepoURL, in.CloneDir}},
-		gitCfg("config-helper", "credential.helper", helper),
-		gitCfg("config-hooks", "core.hooksPath", hooks),
+			"sh", picoTokenFile, picoCredHelperFile, in.BaseBranch, in.RepoURL, in.CloneDir}},
+		gitCfg("config-helper", "credential.helper", picoCredHelperFile),
+		gitCfg("config-hooks", "core.hooksPath", picoHooksDir),
 		gitCfg("config-name", "user.name", in.UserName),
 		gitCfg("config-email", "user.email", in.UserEmail),
 		{Name: "checkout", Argv: []string{"git", "-C", in.CloneDir, "checkout", "-b", in.SessionBranch}},

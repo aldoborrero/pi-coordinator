@@ -288,8 +288,14 @@ func (a *agentharnessProvisioner) provisionWorkspace(ctx context.Context, sbID s
 	// resume probe: skip clone if the workspace already has a .git
 	probe, _ := a.execOnce(ctx, sbID, "", []string{"sh", "-c", `[ -d "` + cloneDir + `/.git" ] && echo present || true`}, nil)
 	if !needsClone(probe.stdout) {
+		// Already provisioned: refresh the token file in case it rotated since the
+		// original clone, so the agent's pushes keep authenticating. Skip re-clone.
+		refresh := tokenRefreshStep(a.cfg.gitToken)
+		if _, err := a.execOnce(ctx, sbID, "", refresh.Argv, refresh.Stdin); err != nil {
+			return fmt.Errorf("refresh pi token on resume: %w", err)
+		}
 		if a.cfg.logger != nil {
-			a.cfg.logger.Info("kubernetes: workspace already provisioned, skipping clone", "session", req.SessionID)
+			a.cfg.logger.Info("kubernetes: workspace already provisioned, refreshed token and skipping clone", "session", req.SessionID)
 		}
 		return nil
 	}
