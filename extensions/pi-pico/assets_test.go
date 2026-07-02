@@ -61,6 +61,34 @@ func TestPrePushRejectsBaseBranch(t *testing.T) {
 	}
 }
 
+func TestPrePushRestrictsToSessionBranch(t *testing.T) {
+	if _, err := exec.LookPath("sh"); err != nil {
+		t.Skip("no sh")
+	}
+	zero := "0000000000000000000000000000000000000000"
+	run := func(remoteRef string) error {
+		dir := t.TempDir()
+		hookPath := dir + "/pre-push"
+		writeFile(t, hookPath, PrePushHookScript())
+		if err := os.Chmod(hookPath, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.Command(hookPath, "origin", "https://github.com/acme/demo.git")
+		cmd.Stdin = strings.NewReader("refs/heads/x deadbeef " + remoteRef + " " + zero + "\n")
+		cmd.Env = append(os.Environ(), "PICO_BASE_BRANCH=main", "PICO_SESSION_BRANCH=pico/abc")
+		return cmd.Run()
+	}
+	if err := run("refs/heads/pico/abc"); err != nil {
+		t.Fatalf("session branch push should be allowed: %v", err)
+	}
+	if err := run("refs/heads/other-feature"); err == nil {
+		t.Fatalf("expected rejection pushing to a non-session branch")
+	}
+	if err := run("refs/heads/main"); err == nil {
+		t.Fatalf("expected rejection pushing to base branch")
+	}
+}
+
 func TestCredentialHelperEmitsToken(t *testing.T) {
 	if _, err := exec.LookPath("sh"); err != nil {
 		t.Skip("no sh")

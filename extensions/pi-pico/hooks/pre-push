@@ -1,15 +1,24 @@
 #!/bin/sh
-# pico pre-push policy hook: refuse pushes to the protected base branch and
-# non-fast-forward (force) pushes. GitHub branch protection is the hard stop;
-# this is the cooperative-default guardrail. git passes <remote> <url> as args
-# and one line per ref on stdin: <local_ref> <local_sha> <remote_ref> <remote_sha>
+# pico pre-push policy hook: restrict pushes to the session branch and refuse
+# non-fast-forward (force) pushes. When PICO_SESSION_BRANCH is set, only that
+# branch may be pushed (mirrors the cloud git-proxy behavior); otherwise it falls
+# back to at least protecting the base branch. GitHub branch protection is the hard
+# stop; this is the cooperative-default guardrail. git passes <remote> <url> as
+# args and one line per ref on stdin: <local_ref> <local_sha> <remote_ref> <remote_sha>
 set -u
 base="${PICO_BASE_BRANCH:-main}"
+session="${PICO_SESSION_BRANCH:-}"
 zero="0000000000000000000000000000000000000000"
 status=0
 while read -r local_ref local_sha remote_ref remote_sha; do
 	[ -n "$remote_ref" ] || continue
-	if [ "$remote_ref" = "refs/heads/$base" ]; then
+	if [ -n "$session" ]; then
+		if [ "$remote_ref" != "refs/heads/$session" ]; then
+			echo "pico: refusing to push to '$remote_ref'; only the session branch '$session' may be pushed" >&2
+			status=1
+			continue
+		fi
+	elif [ "$remote_ref" = "refs/heads/$base" ]; then
 		echo "pico: refusing to push to protected base branch '$base'" >&2
 		status=1
 		continue

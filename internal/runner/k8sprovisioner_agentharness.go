@@ -440,6 +440,17 @@ func (a *agentharnessProvisioner) buildAgentHarnessSpec(req StartRequest, name s
 	env = append(env, corev1.EnvVar{Name: "HOME", Value: containerHome})
 	env = append(env, corev1.EnvVar{Name: "NPM_CONFIG_CACHE", Value: containerNPMCache})
 
+	// For cloud sessions, expose the base/session branch to the pre-push hook so it
+	// can restrict pushes to the session branch (non-secret, safe in the CR spec).
+	if req.RepoURL != "" {
+		if req.BaseBranch != "" {
+			env = append(env, corev1.EnvVar{Name: "PICO_BASE_BRANCH", Value: req.BaseBranch})
+		}
+		if req.SessionBranch != "" {
+			env = append(env, corev1.EnvVar{Name: "PICO_SESSION_BRANCH", Value: req.SessionBranch})
+		}
+	}
+
 	var allowedDomains []string
 	if req.Model != "" {
 		provider, _, _ := strings.Cut(req.Model, "/")
