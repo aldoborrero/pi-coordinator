@@ -1,6 +1,6 @@
 # Cloud Repo Provisioning Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> Task-by-task plan. Steps use checkbox (`- [ ]`) syntax so progress can be tracked as each is completed and committed.
 
 **Goal:** Let a pico Kubernetes (AgentHarness) session clone a configured GitHub repo into the sandbox, run pi in it on a per-session branch, and push the branch + open a PR — all through transparent native-git wiring (credential helper + pre-push hook + pico-side PR-on-push).
 
@@ -8,7 +8,7 @@
 
 **Tech Stack:** Go (pico), POSIX shell (the `pi-pico` assets), SQLite (store), kagent OpenShell gRPC (`ExecSandbox` server-streaming, one-shot), GitHub REST API.
 
-**Spec:** `docs/superpowers/specs/2026-06-30-cloud-repo-provisioning-design.md`
+**Spec:** `docs/design/2026-06-30-cloud-repo-provisioning-design.md`
 
 ---
 
