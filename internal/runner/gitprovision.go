@@ -1,11 +1,47 @@
 package runner
 
 import (
+	"context"
+	"fmt"
+	"os"
+	"os/exec"
 	"regexp"
 	"strings"
 )
 
 var refUnsafe = regexp.MustCompile(`[^a-zA-Z0-9._-]+`)
+
+// preflightArgs builds the `git ls-remote` argv used to validate repo access on
+// the pico host before provisioning a sandbox. The token is deliberately NOT in
+// the argv: an inline credential helper reads it from the PICO_PREFLIGHT_TOKEN env
+// var (set by preflightRemote), keeping it off the host process command line.
+func preflightArgs(repoURL, baseBranch string) []string {
+	args := []string{
+		"-c", "credential.helper=",
+		"-c", `credential.helper=!f() { echo "username=x-access-token"; echo "password=$PICO_PREFLIGHT_TOKEN"; }; f`,
+		"ls-remote", "--heads", repoURL,
+	}
+	if strings.TrimSpace(baseBranch) != "" {
+		args = append(args, "refs/heads/"+baseBranch)
+	}
+	return args
+}
+
+// preflightRemote checks, on the pico host, that repoURL is reachable with the
+// given token and that baseBranch exists — failing fast (before any sandbox is
+// created) with a clear error. The token is passed via env, not argv.
+func preflightRemote(ctx context.Context, repoURL, baseBranch, token string) error {
+	cmd := exec.CommandContext(ctx, "git", preflightArgs(repoURL, baseBranch)...)
+	cmd.Env = append(os.Environ(), "PICO_PREFLIGHT_TOKEN="+token, "GIT_TERMINAL_PROMPT=0")
+	out, err := cmd.Output()
+	if err != nil {
+		return fmt.Errorf("preflight: cannot access %s (check git token and repo): %w", repoURL, err)
+	}
+	if strings.TrimSpace(baseBranch) != "" && strings.TrimSpace(string(out)) == "" {
+		return fmt.Errorf("preflight: base branch %q not found in %s", baseBranch, repoURL)
+	}
+	return nil
+}
 
 // needsClone reports whether a sandbox workspace needs to be cloned.
 // probe is the trimmed stdout of a .git presence check: "present" means skip,

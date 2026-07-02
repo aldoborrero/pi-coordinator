@@ -87,6 +87,14 @@ func (a *agentharnessProvisioner) Provision(ctx context.Context, req StartReques
 		return nil, fmt.Errorf("kubernetes: openshell_gateway_url is required in agentharness mode")
 	}
 
+	// For cloud sessions, validate repo access on the host up front so a bad token,
+	// missing repo, or missing branch fails fast before any sandbox is created.
+	if req.RepoURL != "" && a.cfg.gitToken != "" {
+		if err := preflightRemote(ctx, req.RepoURL, req.BaseBranch, a.cfg.gitToken); err != nil {
+			return nil, fmt.Errorf("kubernetes: %w", err)
+		}
+	}
+
 	ahName := a.agentHarnessName(req.SessionID)
 	sbID := a.sandboxID(ahName) // OpenShell gateway name (namespace + CR name)
 	needsBootstrap := a.cfg.modelConfigRef != ""

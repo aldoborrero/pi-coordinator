@@ -81,3 +81,18 @@ func TestBuildProvisionSteps(t *testing.T) {
 		t.Fatalf("token must be delivered via write-token Stdin, got step=%v", tokenStep)
 	}
 }
+
+func TestPreflightArgs(t *testing.T) {
+	joined := strings.Join(preflightArgs("https://github.com/acme/demo.git", "main"), " ")
+	if !strings.Contains(joined, "ls-remote --heads https://github.com/acme/demo.git refs/heads/main") {
+		t.Fatalf("args: %q", joined)
+	}
+	// token is supplied via env, referenced by the inline helper — never a literal in argv.
+	if !strings.Contains(joined, "PICO_PREFLIGHT_TOKEN") {
+		t.Fatalf("expected credential helper to reference the token env var: %q", joined)
+	}
+	// empty base branch => reachability check only, no refs/heads filter.
+	if strings.Contains(strings.Join(preflightArgs("https://github.com/acme/demo.git", ""), " "), "refs/heads/") {
+		t.Fatalf("empty base branch should not add a refs/heads filter")
+	}
+}
