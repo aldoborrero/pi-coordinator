@@ -45,6 +45,7 @@ type provisionerConfig struct {
 	gitUserName  string
 	gitUserEmail string
 	gitCloneDir  string
+	gitShallow   bool
 	// allowedDomains are extra sandbox egress hosts beyond the built-in model
 	// provider domains (e.g. Azure/Ollama/OpenRouter/Groq endpoints).
 	allowedDomains []string
@@ -309,6 +310,7 @@ func (a *agentharnessProvisioner) provisionWorkspace(ctx context.Context, sbID s
 		Token:            a.cfg.gitToken,
 		CredentialHelper: pipico.CredentialHelperScript(),
 		PrePushHook:      pipico.PrePushHookScript(),
+		Shallow:          a.cfg.gitShallow,
 	})
 	for _, step := range steps {
 		if _, err := a.execOnce(ctx, sbID, "", step.Argv, step.Stdin); err != nil {

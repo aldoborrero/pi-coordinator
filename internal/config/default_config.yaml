@@ -42,6 +42,7 @@ runner:
       user_name: "pico-bot"
       user_email: "pico-bot@users.noreply.github.com"
       clone_dir: "/sandbox/workspace"
+      shallow: false
     workspaces: []
     # Extra egress hosts for the sandbox, beyond the built-in model-provider
     # domains. Use for providers whose host isn't derivable from the model prefix

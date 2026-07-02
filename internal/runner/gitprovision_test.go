@@ -111,3 +111,23 @@ func TestTokenRefreshStep(t *testing.T) {
 		t.Fatalf("expected token file path in argv: %q", joined)
 	}
 }
+
+func TestBuildProvisionStepsShallow(t *testing.T) {
+	cloneCmd := func(shallow bool) string {
+		for _, s := range BuildProvisionSteps(ProvisionInput{
+			RepoURL: "https://github.com/acme/demo.git", BaseBranch: "main",
+			SessionBranch: "pico/abc", CloneDir: "/sandbox/workspace", Shallow: shallow,
+		}) {
+			if s.Name == "clone" {
+				return strings.Join(s.Argv, " ")
+			}
+		}
+		return ""
+	}
+	if strings.Contains(cloneCmd(false), "--depth 1") {
+		t.Fatalf("non-shallow clone should not include --depth 1")
+	}
+	if !strings.Contains(cloneCmd(true), "--depth 1") {
+		t.Fatalf("shallow clone should include --depth 1")
+	}
+}

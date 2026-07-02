@@ -91,6 +91,9 @@ type ProvisionInput struct {
 	RepoURL, BaseBranch, SessionBranch, CloneDir string
 	UserName, UserEmail, Token                   string
 	CredentialHelper, PrePushHook                string
+	// Shallow requests a depth-1 clone (faster for large repos, at the cost of
+	// history — the agent can't rebase against or inspect older commits).
+	Shallow bool
 }
 
 const (
@@ -122,12 +125,17 @@ func BuildProvisionSteps(in ProvisionInput) []ProvisionStep {
 		return ProvisionStep{Name: name, Argv: append([]string{"git", "-C", in.CloneDir, "config"}, args...)}
 	}
 
+	cloneCmd := `PICO_GIT_TOKEN_FILE="$1" git -c credential.helper="$2" clone`
+	if in.Shallow {
+		cloneCmd += ` --depth 1`
+	}
+	cloneCmd += ` --branch "$3" -- "$4" "$5"`
+
 	return []ProvisionStep{
 		writeSandboxFileStep("write-helper", picoCredHelperFile, "0700", []byte(in.CredentialHelper)),
 		writeSandboxFileStep("write-hook", picoHooksDir+"/pre-push", "0700", []byte(in.PrePushHook)),
 		writeSandboxFileStep("write-token", picoTokenFile, "0600", []byte(in.Token)),
-		{Name: "clone", Argv: []string{"sh", "-c",
-			`PICO_GIT_TOKEN_FILE="$1" git -c credential.helper="$2" clone --branch "$3" -- "$4" "$5"`,
+		{Name: "clone", Argv: []string{"sh", "-c", cloneCmd,
 			"sh", picoTokenFile, picoCredHelperFile, in.BaseBranch, in.RepoURL, in.CloneDir}},
 		gitCfg("config-helper", "credential.helper", picoCredHelperFile),
 		gitCfg("config-hooks", "core.hooksPath", picoHooksDir),

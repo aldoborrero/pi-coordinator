@@ -78,6 +78,9 @@ type KubernetesGitConfig struct {
 	UserName  string `yaml:"user_name"`
 	UserEmail string `yaml:"user_email"`
 	CloneDir  string `yaml:"clone_dir"`
+	// Shallow clones the repo at depth 1 (faster for large repos, but the agent
+	// loses history — no rebasing against or inspecting older commits).
+	Shallow bool `yaml:"shallow"`
 }
 
 // WorkspaceMapping associates a named workspace with a remote git repository.

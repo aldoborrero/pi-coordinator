@@ -42,6 +42,7 @@ type KubernetesOptions struct {
 	GitUserName  string
 	GitUserEmail string
 	GitCloneDir  string
+	GitShallow   bool
 
 	// AllowedDomains are extra sandbox egress hosts beyond the built-in
 	// model-provider domains (e.g. Azure/Ollama/OpenRouter/Groq endpoints).
@@ -186,6 +187,7 @@ func NewKubernetes(opts KubernetesOptions) *Kubernetes {
 		gitUserName:         opts.GitUserName,
 		gitUserEmail:        opts.GitUserEmail,
 		gitCloneDir:         cmpOrDefault(opts.GitCloneDir, "/sandbox/workspace"),
+		gitShallow:          opts.GitShallow,
 		allowedDomains:      opts.AllowedDomains,
 	})
 
