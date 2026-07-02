@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -437,6 +438,28 @@ func (a *App) IsGitWorkspace(ctx context.Context, ws store.Workspace) bool {
 // inside the sandbox at session start, not a local filesystem path).
 func (a *App) IsCloudWorkspace(ws store.Workspace) bool {
 	return ws.RepoURL != ""
+}
+
+// OpenSessionPR opens (or finds) a GitHub pull request for a cloud session's
+// pushed branch and returns the PR URL. Errors if the session is not a cloud
+// session or no git token is configured.
+func (a *App) OpenSessionPR(ctx context.Context, sess store.Session) (string, error) {
+	if strings.TrimSpace(sess.RepoURL) == "" {
+		return "", fmt.Errorf("session %s is not a cloud session", sess.ID)
+	}
+	token, err := resolveGitToken(a.cfg.Runner.Kubernetes.Git.TokenFile)
+	if err != nil {
+		return "", err
+	}
+	if token == "" {
+		return "", fmt.Errorf("no git token configured for cloud sessions")
+	}
+	title := strings.TrimSpace(sess.Title)
+	if title == "" {
+		title = sess.SessionBranch
+	}
+	body := fmt.Sprintf("Opened by pico for session `%s`.\nBranch `%s` → `%s`.", sess.ID, sess.SessionBranch, sess.BaseBranch)
+	return runner.OpenPR(ctx, http.DefaultClient, sess.RepoURL, sess.SessionBranch, sess.BaseBranch, token, title, body)
 }
 
 func (a *App) HasDirtyChanges(ctx context.Context, ws store.Workspace) bool {

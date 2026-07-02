@@ -74,12 +74,18 @@ func sendDetailCard(ctx context.Context, b *Bot, chatID int64, topicID int, mess
 		detailRespond(b, chatID, topicID, messageID, "Failed to load detail: "+err.Error(), nil)
 		return
 	}
+	sessionID := ""
+	cloud := false
+	if scope.HasSession {
+		sessionID = scope.Session.ID
+		cloud = strings.TrimSpace(scope.Session.RepoURL) != ""
+	}
 	text, err := renderDetailCard(ctx, scope, tab)
 	if err != nil {
-		detailRespond(b, chatID, topicID, messageID, "Failed to load detail: "+err.Error(), detailKeyboard(tab))
+		detailRespond(b, chatID, topicID, messageID, "Failed to load detail: "+err.Error(), detailKeyboard(tab, sessionID, cloud))
 		return
 	}
-	detailRespond(b, chatID, topicID, messageID, text, detailKeyboard(tab))
+	detailRespond(b, chatID, topicID, messageID, text, detailKeyboard(tab, sessionID, cloud))
 }
 
 func detailRespond(b *Bot, chatID int64, topicID int, messageID int, text string, replyMarkup any) {
@@ -342,12 +348,18 @@ func detailValue(value, fallback string) string {
 	return value
 }
 
-func detailKeyboard(current string) inlineKeyboardMarkup {
-	return inlineKeyboardMarkup{InlineKeyboard: [][]inlineKeyboardButton{{
+func detailKeyboard(current, sessionID string, cloud bool) inlineKeyboardMarkup {
+	rows := [][]inlineKeyboardButton{{
 		{Text: detailTabButtonLabel(current, detailTabOverview, "Overview"), CallbackData: "detail:" + detailTabOverview},
 		{Text: detailTabButtonLabel(current, detailTabGit, "Git"), CallbackData: "detail:" + detailTabGit},
 		{Text: "Refresh", CallbackData: "detail:refresh:" + current},
-	}}}
+	}}
+	if cloud && sessionID != "" {
+		rows = append(rows, []inlineKeyboardButton{
+			{Text: "Open PR", CallbackData: "openpr:" + sessionID},
+		})
+	}
+	return inlineKeyboardMarkup{InlineKeyboard: rows}
 }
 
 func detailTabButtonLabel(current, tab, label string) string {

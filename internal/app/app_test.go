@@ -119,6 +119,15 @@ func TestSetSessionRepoCalledForCloudKubernetes(t *testing.T) {
 	}
 }
 
+func TestOpenSessionPRRejectsNonCloud(t *testing.T) {
+	a := &App{cfg: &config.Config{}}
+	sess := store.Session{ID: "test-session-id", RepoURL: ""}
+	_, err := a.OpenSessionPR(context.Background(), sess)
+	if err == nil {
+		t.Fatalf("expected error for non-cloud session, got nil")
+	}
+}
+
 func TestSeedKubernetesWorkspaces(t *testing.T) {
 	s := newTestStore(t)
 	ws := []config.WorkspaceMapping{{Name: "demo", Repo: "https://github.com/acme/demo.git", DefaultBranch: "main"}}

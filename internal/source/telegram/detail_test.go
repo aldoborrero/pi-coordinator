@@ -34,7 +34,7 @@ func TestParseDetailGitReport(t *testing.T) {
 }
 
 func TestDetailKeyboardCurrentTab(t *testing.T) {
-	kb := detailKeyboard(detailTabGit)
+	kb := detailKeyboard(detailTabGit, "", false)
 	if len(kb.InlineKeyboard) != 1 || len(kb.InlineKeyboard[0]) != 3 {
 		t.Fatalf("unexpected keyboard shape: %+v", kb)
 	}
@@ -43,5 +43,23 @@ func TestDetailKeyboardCurrentTab(t *testing.T) {
 	}
 	if got := kb.InlineKeyboard[0][2].CallbackData; got != "detail:refresh:git" {
 		t.Fatalf("expected git refresh callback, got %q", got)
+	}
+}
+
+func TestDetailKeyboardCloudShowsOpenPR(t *testing.T) {
+	kb := detailKeyboard(detailTabOverview, "sess-abc", true)
+	if len(kb.InlineKeyboard) != 2 {
+		t.Fatalf("expected 2 rows for cloud session, got %d", len(kb.InlineKeyboard))
+	}
+	row := kb.InlineKeyboard[1]
+	if len(row) != 1 || row[0].Text != "Open PR" || row[0].CallbackData != "openpr:sess-abc" {
+		t.Fatalf("unexpected Open PR row: %+v", row)
+	}
+}
+
+func TestDetailKeyboardNonCloudNoOpenPR(t *testing.T) {
+	kb := detailKeyboard(detailTabOverview, "sess-abc", false)
+	if len(kb.InlineKeyboard) != 1 {
+		t.Fatalf("expected 1 row for non-cloud session, got %d", len(kb.InlineKeyboard))
 	}
 }

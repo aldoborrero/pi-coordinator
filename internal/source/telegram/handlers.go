@@ -100,6 +100,7 @@ func (b *Bot) registerHandlers() {
 	b.router.Callback("pin:", handlePinCallback)
 	b.router.Callback("trace:retry", handleTraceRetry)
 	b.router.Callback("newbot:", handleNewBotCallback)
+	b.router.Callback("openpr:", handleOpenPR)
 }
 
 // -- Command Handlers --
@@ -1336,6 +1337,25 @@ func handleNewCallback(ctx context.Context, b *Bot, update Update) {
 	q := update.CallbackQuery
 	id, _ := strconv.ParseInt(strings.TrimPrefix(q.Data, "new:"), 10, 64)
 	promptForNewTaskInput(ctx, b, q.Message.Chat, q.From.ID, id)
+}
+
+func handleOpenPR(ctx context.Context, b *Bot, update Update) {
+	q := update.CallbackQuery
+	sid := strings.TrimPrefix(q.Data, "openpr:")
+	sess, err := b.app.Store().GetSession(ctx, sid)
+	if err != nil {
+		b.answerCallback(q.ID, "Session not found")
+		b.send(q.Message.Chat.ID, "Session not found.", nil)
+		return
+	}
+	b.answerCallback(q.ID, "Opening PR…")
+	b.send(q.Message.Chat.ID, "Opening PR…", nil)
+	url, err := b.app.OpenSessionPR(ctx, sess)
+	if err != nil {
+		b.send(q.Message.Chat.ID, "Failed to open PR: "+err.Error(), nil)
+		return
+	}
+	b.send(q.Message.Chat.ID, "PR: "+url, nil)
 }
 
 func handlePinCallback(ctx context.Context, b *Bot, update Update) {
